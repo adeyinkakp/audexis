@@ -23,8 +23,8 @@ question mark at the end is a maybe or potentially in the far future.
 - Missing files is a real pain when there are multiple files it's too annoying
   to relink or delete records.
 - Add lyrics to search index
-- Now playing bar on desktop doesnt actually float over anything. It just has
-  its own spot at the bottom
+- ~~Now playing bar on desktop doesnt actually float over anything. It just has
+  its own spot at the bottom~~
 - Cloud sync page is kinda useless
 - Editing playlists is unintuitive and ugly
 - Create a settign where audexis is allowed to organize library based

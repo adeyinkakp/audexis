@@ -58,7 +58,6 @@ impl Component for Shell {
                                             rect()
                                                 .width(Size::fill())
                                                 .height(Size::flex(1.0))
-                                                .padding((0.0, 0.0, 92.0, 0.0))
                                                 .child(Outlet::<Route>::new()),
                                         )
                                         .child(NowPlaying),
