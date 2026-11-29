@@ -16,8 +16,10 @@ question mark at the end is a maybe or potentially in the far future.
   And also reasonable limit of history for potential high memory usage.
   IE mulltiple image cover changes.
 - Make playlist tracks dragable like queue
-- Playback stops when there is an audio problem. IE like a decoder problem and
-  that cause queue to be cleared.
+
+- ~~Playback stops when there is an audio problem. IE like a decoder problem and
+  that cause queue to be cleared.~~
+
 - Missing files is a real pain when there are multiple files it's too annoying
   to relink or delete records.
 - Add lyrics to search index

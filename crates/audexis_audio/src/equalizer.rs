@@ -1,8 +1,6 @@
 pub use audexis_protocol::equalizer::*;
 use std::f64::consts::PI;
 
-// https://www.w3.org/TR/audio-eq-cookbook/#the-different-types-of-filters
-
 fn coefficients(frequency: f64, gain: f64, rate: f64, q: f64) -> [f64; 5] {
     if gain == 0.0 || frequency >= rate * 0.49 {
         return [1.0, 0.0, 0.0, 0.0, 0.0];

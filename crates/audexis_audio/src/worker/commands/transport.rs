@@ -70,6 +70,7 @@ pub(in crate::worker) fn fail_playback<P>(
         .back()
         .map(|transition| transition.queue_id.clone());
     let mut queue = ctx.queue.lock().unwrap();
+
     let path = file
         .and_then(|id| {
             queue.tracks.iter().find_map(|track| {
@@ -79,11 +80,17 @@ pub(in crate::worker) fn fail_playback<P>(
         })
         .or_else(|| queue.current_path())
         .unwrap_or_default();
-    queue.clear();
-    drop(queue);
 
-    handle_track_completion(ctx, state);
-    let message = format!("Playback stopped: {path}: {error}");
+    let message = format!("Playback failed for: {path}: {error}");
+    let path = queue.next();
+
+    drop(queue);
+    if path.is_some() {
+        handle_play(ctx, state, false);
+    } else {
+        handle_command(ctx, state, PlayerCmd::Stop);
+    }
+
     tracing::error!(%message);
     ctx.events
         .state
