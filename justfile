@@ -4,7 +4,7 @@
 auth_origin := "http://localhost:4321"
 
 # auth_origin should be http://localhost:3000 on ur sys
-cloud_api_url := "https://my-macbook-air.tail5c4e82.ts.net:8443"
+cloud_api_url := "http://localhost:3000"
 default:
     @just --list
 

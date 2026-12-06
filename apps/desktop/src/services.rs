@@ -5,6 +5,7 @@ mod account;
 
 mod equalizer;
 mod playback;
+pub mod plugins;
 
 use audexis_audio::{AudioPlayer, PlayerHandle};
 use std::sync::{Arc, Mutex};
@@ -20,6 +21,7 @@ pub struct CloudDetails {
     pub connection: ServerConnection,
 }
 pub struct AppServices {
+    pub plugins: Vec<plugins::TrackPlugin>,
     pub audio: Option<Arc<Mutex<AudioPlayer>>>,
     pub player: Option<PlayerHandle>,
     pub audio_error: Option<String>,

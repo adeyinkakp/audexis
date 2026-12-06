@@ -10,6 +10,31 @@ pub(super) async fn dispatch(
     playlist: Option<PlaylistOccurrence>,
 ) -> Result<(), String> {
     let command = match action {
+        Action::Plugin(index) => {
+            let selected = tracks(target);
+            let [(id, _)] = selected.as_slice() else {
+                return Err("Select one track to run this plugin.".into());
+            };
+            let id = *id;
+            let db = services.db.clone();
+            let track = runtime
+                .spawn(async move { db.track_display(id).await })
+                .await
+                .map_err(|e| e.to_string())?
+                .map_err(|e| e.to_string())?
+                .ok_or("Track is no longer in the library.")?;
+            let result = services.plugins[index]
+                .run(track.title, track.artist)
+                .await?;
+            let Some(result) = result else {
+                return Ok(());
+            };
+            let url = reqwest::Url::parse(&result).map_err(|e| e.to_string())?;
+            if url.scheme() != "https" || url.host_str().is_none() {
+                return Err("Track action must return an HTTPS URL.".into());
+            }
+            return open::that_detached(url.as_str()).map_err(|e| e.to_string());
+        }
         Action::App(action) => {
             return app::dispatch(action, playback, services, runtime, router).await;
         }

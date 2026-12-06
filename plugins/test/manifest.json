@@ -1,0 +1,11 @@
+{
+  "name": "Test download",
+  "description": "test test",
+  "version": "1.0.0",
+  "apiversion": 1,
+  "id": "bandcamp-search",
+  "permissions": {
+    "download": ["https://github.com", "https://raw.githubusercontent.com"],
+    "fetch": ["https://soundcloud.com"]
+  }
+}

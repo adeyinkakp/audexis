@@ -13,6 +13,8 @@ hotreload = ["freya/hotreload"]
 winresource = { version = "0.1.34", default-features = false }
 
 [dependencies]
+rquickjs = { version = "0.11", features = ["array-buffer"] }
+tempfile = "3"
 uuid.workspace = true
 audexis_core.workspace = true
 audexis_audio.workspace = true
@@ -29,7 +31,7 @@ thiserror.workspace = true
 souvlaki.workspace = true
 rfd.workspace = true
 directories = "6.0.0"
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream", "blocking"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 keyring = "4.2.0"
 open = "5.4.4"

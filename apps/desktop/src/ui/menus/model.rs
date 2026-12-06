@@ -3,6 +3,7 @@ use super::*;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Action {
     Play,
+    Plugin(usize),
     Download,
     RemoveDownload,
     Delete,

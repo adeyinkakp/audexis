@@ -40,13 +40,21 @@ pub(crate) fn open(
             .await
             .map_err(|e| e.to_string())
             .and_then(|r| r);
-        let items = entries(
+        let mut items = entries(
             &target,
             playback.available(),
             &state,
             playlist,
             router.is_some(),
         );
+        if matches!(tracks(&target).as_slice(), [(id, _)] if *id > 0)
+            && !services.plugins.is_empty()
+        {
+            items.push(Entry::separator());
+            for (index, plugin) in services.plugins.iter().enumerate() {
+                items.push(Entry::item(&plugin.label, Action::Plugin(index), true));
+            }
+        }
         if let Err(message) = &state {
             let mut error = playback.error;
             error.set(Some(format!("Could not load menu options: {message}")));

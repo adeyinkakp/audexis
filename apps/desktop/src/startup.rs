@@ -103,7 +103,20 @@ pub async fn initialize() -> Result<Arc<AppServices>, Box<dyn std::error::Error>
                 (None, Some(error.to_string()))
             }
         };
+    let plugin_dir = if cfg!(debug_assertions) {
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins")
+    } else {
+        dirs.data_local_dir().join("plugins")
+    };
+    let plugins = crate::services::plugins::load_plugins(&plugin_dir).unwrap_or_else(|error| {
+        eprintln!(
+            "Could not read plugins from {}: {error}",
+            plugin_dir.display()
+        );
+        Vec::new()
+    });
     let services = Arc::new(AppServices {
+        plugins,
         watcher,
         watcher_error,
         library_files,

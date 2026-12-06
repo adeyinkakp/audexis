@@ -227,6 +227,7 @@ impl Component for Songs {
                     .horizontal()
                     .content(Content::Flex)
                     .cross_align(Alignment::Center)
+                    .padding(Gaps::new_symmetric(0f32, 24f32))
                     .spacing(12.0)
                     .child(
                         rect()
