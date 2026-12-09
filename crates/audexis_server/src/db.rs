@@ -45,7 +45,15 @@ pub async fn playlist(
     Ok(value.map(serde_json::from_value).transpose()?)
 }
 pub async fn migrate(pool: &sqlx::PgPool) -> std::result::Result<(), sqlx::migrate::MigrateError> {
-    sqlx::migrate!("./src/migrations").run(pool).await
+    use sqlx::migrate::Migrate;
+    let mut conn = pool.acquire().await?.detach();
+    conn.lock().await?;
+    audexis_core::database::migrations::apply_pending(
+        &mut conn,
+        &sqlx::migrate!("./src/migrations"),
+    )
+    .await?;
+    conn.unlock().await
 }
 
 pub async fn connect() -> std::result::Result<sqlx::PgPool, Box<dyn std::error::Error>> {

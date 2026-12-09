@@ -60,7 +60,8 @@ page!(Artists, Artists);
 page!(Albums, Albums);
 page!(Playlists, Playlists);
 page!(Favorites, Favorites);
-page!(Search, Search);
+mod plugin_search;
+pub use plugin_search::Search;
 #[derive(PartialEq)]
 pub struct AlbumForTrack {
     pub file_id: i64,

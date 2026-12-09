@@ -8,6 +8,7 @@ use std::time::Duration;
 mod connections;
 mod deletion;
 pub mod discovery;
+pub mod migrations;
 pub(crate) mod search;
 pub mod songs;
 pub mod types;
@@ -42,7 +43,7 @@ impl Database {
             .connect_with(connection_options)
             .await?;
 
-        sqlx::migrate!("src/database/migrations").run(&pool).await?;
+        migrations::run(&pool).await?;
         Database { pool: pool.clone() }
             .set_cloud_library_connection(None)
             .await?;

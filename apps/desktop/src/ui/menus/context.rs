@@ -48,11 +48,13 @@ pub(crate) fn open(
             router.is_some(),
         );
         if matches!(tracks(&target).as_slice(), [(id, _)] if *id > 0)
-            && !services.plugins.is_empty()
+            && services.plugins.iter().any(|p| p.label.is_some())
         {
             items.push(Entry::separator());
             for (index, plugin) in services.plugins.iter().enumerate() {
-                items.push(Entry::item(&plugin.label, Action::Plugin(index), true));
+                if let Some(label) = &plugin.label {
+                    items.push(Entry::item(label, Action::Plugin(index), true));
+                }
             }
         }
         if let Err(message) = &state {

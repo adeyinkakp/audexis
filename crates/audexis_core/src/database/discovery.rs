@@ -108,10 +108,7 @@ mod tests {
             .connect("sqlite::memory:")
             .await
             .unwrap();
-        sqlx::migrate!("src/database/migrations")
-            .run(&pool)
-            .await
-            .unwrap();
+        crate::database::migrations::run(&pool).await.unwrap();
         let db = Database { pool };
         assert_eq!(db.home_discovery().await.unwrap().track_count, 0);
         sqlx::query(

@@ -1,7 +1,9 @@
+use super::ToolPaths;
+use super::provider::{MediaTrack, Provider, bandcamp_rows};
 use directories::UserDirs;
 use reqwest::{Url, blocking::Client, redirect};
 use rquickjs::{
-    ArrayBuffer, Ctx, Exception, FromJs, Function, Object, Promise, Value,
+    ArrayBuffer, Ctx, Exception, Function, Object, Promise, Value,
     function::{Opt, This},
 };
 use serde::Deserialize;
@@ -22,11 +24,24 @@ const DOWNLOAD_LIMIT: u64 = 512 * 1024 * 1024;
 pub(super) struct Permissions {
     #[serde(default)]
     fetch: Vec<String>,
+    #[serde(default, rename = "soundCloudSearchDownload")]
+    pub(super) soundcloud_search_download: bool,
+    #[serde(default, rename = "searchProviders")]
+    search_providers: Vec<Provider>,
     #[serde(default)]
     download: Vec<String>,
 }
 
 impl Permissions {
+    pub(super) fn providers(&self) -> Vec<Provider> {
+        let mut providers = self.search_providers.clone();
+        if self.soundcloud_search_download && !providers.contains(&Provider::SoundCloud) {
+            providers.push(Provider::SoundCloud);
+        }
+        providers.sort();
+        providers.dedup();
+        providers
+    }
     pub(super) fn validate(&self) -> Result<(), String> {
         for origin in self.fetch.iter().chain(&self.download) {
             let url = Url::parse(origin).map_err(|e| e.to_string())?;
@@ -45,6 +60,8 @@ enum Operation {
     Json,
     Buffer,
     Download(Option<String>),
+    SearchDownload,
+    SearchSongs(Provider),
     InvalidType,
 }
 struct Job<'js> {
@@ -120,6 +137,26 @@ impl<'js> Host<'js> {
                 },
             )?,
         )?;
+        let search_queue = queue.clone();
+        api.set(
+            "downloadSong",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, query: String| {
+                enqueue(ctx, &search_queue, query, Operation::SearchDownload)
+            })?,
+        )?;
+        let lookup_queue = queue.clone();
+        api.set(
+            "searchSongs",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, query: String, provider: Opt<String>| {
+                    let provider =
+                        Provider::from_key(provider.0.as_deref().unwrap_or("soundcloud"))
+                            .map_err(|e| Exception::throw_message(&ctx, &e))?;
+                    enqueue(ctx, &lookup_queue, query, Operation::SearchSongs(provider))
+                },
+            )?,
+        )?;
         ctx.globals().set("audexis", api)?;
         Ok(Self {
             client,
@@ -135,7 +172,8 @@ impl<'js> Host<'js> {
         this: This<Object<'js>>,
         track: Object<'js>,
         deadline: &Cell<Instant>,
-    ) -> rquickjs::Result<Option<String>> {
+        tools: &ToolPaths,
+    ) -> rquickjs::Result<Value<'js>> {
         self.queue.borrow_mut().clear();
         let invoke = || {
             let value: Value = run.call((this, track))?;
@@ -165,26 +203,113 @@ impl<'js> Host<'js> {
                     }
                     let start = Instant::now();
                     let mut status = None;
-                    let result = self.execute(&job, &mut status);
+                    let result = self.execute(&job, &mut status, tools);
                     deadline.set(deadline.get() + start.elapsed());
                     let response = response_object(
                         ctx,
                         status,
                         result,
-                        matches!(job.operation, Operation::Download(_)),
+                        matches!(
+                            job.operation,
+                            Operation::Download(_) | Operation::SearchDownload
+                        ),
                     )?;
                     job.resolve.call::<_, ()>((response,))?;
                 }
             }
-            Option::<String>::from_js(ctx, value)
+            Ok(value)
         };
         let result = invoke();
         self.queue.borrow_mut().clear();
         result
     }
 
-    fn execute(&self, job: &Job<'js>, status: &mut Option<u16>) -> Result<Body, String> {
+    fn execute(
+        &self,
+        job: &Job<'js>,
+        status: &mut Option<u16>,
+        tools: &ToolPaths,
+    ) -> Result<Body, String> {
         let (origins, timeout) = match job.operation {
+            Operation::SearchSongs(provider) => {
+                if !self.permissions.providers().contains(&provider) {
+                    return Err(format!("Missing {} search permission", provider.label()));
+                }
+                let query = job.url.trim();
+                if query.is_empty() || query.len() > 1024 || query.chars().any(char::is_control) {
+                    return Err("Enter a song or artist (up to 1024 bytes)".into());
+                }
+                if provider == Provider::Bandcamp {
+                    let response = self.client
+                        .post("https://bandcamp.com/api/bcsearch_public_api/1/autocomplete_elastic")
+                      .timeout(Duration::from_secs(20))
+                        .json(&serde_json::json!({"search_text":query,"search_filter":"t","full_page":false,"fan_id":null}))
+                        .send()
+                        .and_then(|r| r.error_for_status())
+                        .map_err(|e| e.to_string())?;
+                    let mut bytes = Vec::new();
+                    copy_limited(response, &mut bytes, FETCH_LIMIT)?;
+                    let rows =
+                        bandcamp_rows(serde_json::from_slice(&bytes).map_err(|e| e.to_string())?)?;
+                    return serde_json::to_vec(&rows)
+                        .map(Body::Json)
+                        .map_err(|e| e.to_string());
+                }
+                let executable = tools.yt_dlp.as_ref().ok_or("searchSongs requires yt-dlp")?;
+                let prefix = if provider == Provider::YouTube {
+                    "ytsearch10"
+                } else {
+                    "scsearch10"
+                };
+                let output = std::process::Command::new(executable)
+                    .args([
+                        "--ignore-config",
+                        "--no-plugin-dirs",
+                        "--no-cache-dir",
+                        "--quiet",
+                        "--socket-timeout",
+                        "15",
+                        "--retries",
+                        "1",
+                        "--flat-playlist",
+                        "--skip-download",
+                        "--playlist-end",
+                        "10",
+                        "--print",
+                        "%(.{id,title,uploader})j",
+                        "--",
+                    ])
+                    .arg(format!("{prefix}:{query}"))
+                    .stdin(std::process::Stdio::null())
+                    .output()
+                    .map_err(|e| e.to_string())?;
+                if !output.status.success() {
+                    return Err(String::from_utf8_lossy(&output.stderr)
+                        .lines()
+                        .last()
+                        .unwrap_or("Media search failed")
+                        .into());
+                }
+                let rows = std::str::from_utf8(&output.stdout)
+                    .map_err(|e| e.to_string())?
+                    .lines()
+                    .map(serde_json::from_str::<serde_json::Value>)
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(|e| e.to_string())?;
+                return serde_json::to_vec(&rows)
+                    .map(Body::Json)
+                    .map_err(|e| e.to_string());
+            }
+            Operation::SearchDownload => {
+                if !self.permissions.providers().contains(&Provider::SoundCloud) {
+                    return Err("Missing soundCloudSearchDownload permission".into());
+                }
+                let root = tools
+                    .library_root
+                    .as_deref()
+                    .ok_or("Add a library folder in Settings → Library before downloading.")?;
+                return download_song(&job.url, tools, Path::new(root)).map(Body::Filename);
+            }
             Operation::Download(_) => (&self.permissions.download, Duration::from_secs(300)),
             Operation::InvalidType => return Err("responseType must be json or arrayBuffer".into()),
             _ => (&self.permissions.fetch, Duration::from_secs(30)),
@@ -249,6 +374,98 @@ impl<'js> Host<'js> {
         }
         Err("Too many redirects".into())
     }
+}
+
+fn download_song(query: &str, tools: &ToolPaths, downloads: &Path) -> Result<String, String> {
+    let query = query.trim();
+    if query.is_empty() || query.len() > 1024 || query.chars().any(char::is_control) {
+        return Err("Expected a song search query of 1–1024 bytes".into());
+    }
+    download_audio(&format!("scsearch1:{query}"), tools, downloads)
+}
+
+pub(super) fn download_track(
+    track: MediaTrack,
+    tools: &ToolPaths,
+    root: &Path,
+) -> Result<String, String> {
+    download_audio(&track.url()?, tools, root)
+}
+
+fn download_audio(source: &str, tools: &ToolPaths, downloads: &Path) -> Result<String, String> {
+    if !downloads.is_dir() {
+        return Err("Library folder is unavailable".into());
+    }
+    let executable = tools
+        .yt_dlp
+        .as_ref()
+        .ok_or("downloadSong requires yt-dlp in the plugin manifest")?;
+    let work = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let mut command = std::process::Command::new(executable);
+    command.current_dir(work.path()).args([
+        "--ignore-config",
+        "--no-plugin-dirs",
+        "--no-cache-dir",
+        "--no-progress",
+        "--quiet",
+        "--playlist-end",
+        "1",
+        "--socket-timeout",
+        "20",
+        "--retries",
+        "2",
+        "--max-filesize",
+        "512M",
+        "--restrict-filenames",
+        "--format",
+        "bestaudio",
+        "--output",
+        "%(title).100B-%(id)s.%(ext)s",
+        "--print",
+        "after_move:filepath",
+    ]);
+    if let Some(ffmpeg) = &tools.ffmpeg {
+        command.args([
+            "--ffmpeg-location",
+            ffmpeg,
+            "--extract-audio",
+            "--audio-format",
+            "m4a",
+        ]);
+    } else {
+        command
+            .args([
+                "--fixup",
+                "never",
+                "--hls-prefer-native",
+                "--ffmpeg-location",
+            ])
+            .arg(work.path());
+    }
+    let output = command
+        .arg("--")
+        .arg(source)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|e| format!("Could not run yt-dlp: {e}"))?;
+    if !output.status.success() {
+        let errors = String::from_utf8_lossy(&output.stderr);
+        return Err(errors
+            .lines()
+            .rev()
+            .find(|line| !line.trim().is_empty())
+            .unwrap_or("yt-dlp search failed")
+            .to_owned());
+    }
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let filename = stdout
+        .lines()
+        .last()
+        .and_then(|line| Path::new(line).file_name())
+        .and_then(|name| name.to_str())
+        .ok_or("No downloadable song found")?;
+    let file = fs::File::open(work.path().join(filename)).map_err(|e| e.to_string())?;
+    save_download(file, downloads, filename)
 }
 
 enum Body {

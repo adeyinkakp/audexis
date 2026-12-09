@@ -4,6 +4,7 @@ pub use credentials::*;
 mod account;
 
 mod equalizer;
+pub mod media_tools;
 mod playback;
 pub mod plugins;
 

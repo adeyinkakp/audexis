@@ -20,6 +20,7 @@ mod cloud;
 mod components;
 mod keyboard;
 mod library;
+mod media_tools;
 mod metadata;
 mod unsupported;
 mod updates;
@@ -187,6 +188,11 @@ impl Component for Settings {
                                 section: Section::Updates,
                                 selected,
                                 child: updates::UpdatesPanel.into_element(),
+                            })
+                            .child(Panel {
+                                section: Section::MediaTools,
+                                selected,
+                                child: media_tools::MediaToolsPanel.into_element(),
                             })
                             .child(Panel {
                                 section: Section::Metadata,

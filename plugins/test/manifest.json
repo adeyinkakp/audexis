@@ -1,11 +1,11 @@
 {
   "name": "Test download",
-  "description": "test test",
+  "description": "search yt, soundcloud, bandcamp and download to lib",
   "version": "1.0.0",
   "apiversion": 1,
-  "id": "bandcamp-search",
+  "id": "online-search",
   "permissions": {
-    "download": ["https://github.com", "https://raw.githubusercontent.com"],
-    "fetch": ["https://soundcloud.com"]
-  }
+    "searchProviders": ["soundcloud", "youtube", "bandcamp"]
+  },
+  "requires": ["yt-dlp", "ffmpeg"]
 }

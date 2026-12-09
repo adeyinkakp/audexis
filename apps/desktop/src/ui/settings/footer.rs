@@ -23,6 +23,7 @@ pub(super) fn view(
                     Section::Updates => "Update preferences are saved automatically.",
                     Section::Metadata => "Field selections are saved automatically.",
                     Section::CustomFields => "Saved fields apply immediately.",
+                    Section::MediaTools => "Extra tools",
                     Section::Logs => "Backend logs",
                     Section::Cloud => "Connection credentials are stored securely.",
                     _ => {

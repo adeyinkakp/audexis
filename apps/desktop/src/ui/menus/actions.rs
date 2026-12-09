@@ -23,9 +23,14 @@ pub(super) async fn dispatch(
                 .map_err(|e| e.to_string())?
                 .map_err(|e| e.to_string())?
                 .ok_or("Track is no longer in the library.")?;
-            let result = services.plugins[index]
-                .run(track.title, track.artist)
-                .await?;
+            let result = runtime
+                .spawn(async move {
+                    services.plugins[index]
+                        .run(&services, track.title, track.artist)
+                        .await
+                })
+                .await
+                .map_err(|e| e.to_string())??;
             let Some(result) = result else {
                 return Ok(());
             };

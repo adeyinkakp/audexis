@@ -21,6 +21,7 @@ pub struct UserConfig {
     pub auto_update_checks: bool,
     pub cloud_audio_quality: CloudAudioQuality,
     pub playback_cache_mb: u64,
+    pub download_library_root: Option<String>,
     pub keyboard: keyboard::KeyboardSettings,
     pub equalizer: equalizer::Settings,
 }
@@ -82,6 +83,7 @@ impl Default for UserConfig {
             auto_update_checks: true,
             cloud_audio_quality: CloudAudioQuality::Original,
             playback_cache_mb: 2048,
+            download_library_root: None,
             equalizer: equalizer::Settings::default(),
             keyboard: keyboard::KeyboardSettings::default(),
         }

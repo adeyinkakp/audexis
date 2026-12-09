@@ -7,6 +7,7 @@ pub enum Section {
     Appearance,
     Keyboard,
     Updates,
+    MediaTools,
 
     Library,
     Cloud,
@@ -56,6 +57,13 @@ impl Component for Navigation {
                 label: "Updates",
                 icon: icons::lucide::download(),
                 item: Section::Updates,
+                section,
+                colors: colors.clone(),
+            })
+            .child(NavigationItem {
+                label: "Media tools",
+                item: Section::MediaTools,
+                icon: icons::lucide::download(),
                 section,
                 colors: colors.clone(),
             })
