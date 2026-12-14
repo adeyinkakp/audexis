@@ -263,7 +263,7 @@ impl Component for AppMenuBar {
                         .on_press(move |_| {
                             let platform = Platform::get();
                             let close = platform.clone();
-                            platform.with_window(None, move |w| match action {
+                            platform.with_window(Platform::window_id(), move |w| match action {
                                 0 => w.set_minimized(true),
                                 1 => w.set_maximized(!w.is_maximized()),
                                 _ => close.close_window(w.id()),

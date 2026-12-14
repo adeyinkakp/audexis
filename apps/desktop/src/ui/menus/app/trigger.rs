@@ -50,7 +50,12 @@ impl Component for MenuTrigger {
             .a11y_alt(title)
             .on_pointer_down(move |_| {
                 if open.peek().is_none() {
-                    edit_focus.set(Some(*Platform::get().focused_accessibility_id.peek()));
+                    edit_focus.set(Some(
+                        *Platform::get()
+                            .current_window()
+                            .focused_accessibility_id
+                            .peek(),
+                    ));
                 }
             })
             .on_pointer_enter(move |_| {

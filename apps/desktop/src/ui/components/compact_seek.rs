@@ -69,7 +69,7 @@ impl Component for CompactSeek {
                             draft.set(Some(preview(event.global_location().x - bounds.peek().0)));
                         }
                     })
-                    .on_global_pointer_press(move |_: Event<PointerEventData>| {
+                    .on_global_pointer_up(move |_: Event<PointerEventData>| {
                         if let Some(milliseconds) = draft.take() {
                             release.send(PlayerCmd::SeekMilliseconds { milliseconds });
                         }

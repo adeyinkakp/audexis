@@ -39,9 +39,8 @@ pub(super) fn results(options: ResultsOptions) -> impl IntoElement {
         colors,
     } = options;
     let mut viewport = scroll.viewport;
-    let pointer_scroll = scroll.clone();
-    let mut key_scroll = scroll.clone();
-    let row_scroll = scroll.clone();
+    let mut key_scroll = scroll;
+    let row_scroll = scroll;
     let controller = scroll.controller;
     rect()
             .width(Size::fill())
@@ -49,7 +48,6 @@ pub(super) fn results(options: ResultsOptions) -> impl IntoElement {
             .on_sized(move |event: Event<SizedEventData>| {
                 viewport.set_if_modified((event.area.width(), event.area.height()));
             })
-            .on_pointer_down(move |_| pointer_scroll.release_axis())
             .on_global_key_down(move |event: Event<KeyboardEventData>| {
                 scroll.key(&event, true)
             })
@@ -79,9 +77,10 @@ pub(super) fn results(options: ResultsOptions) -> impl IntoElement {
                         VisibilityViewport::new().child(
                             VirtualScrollView::new_with_data_controlled(
                                 (data, columns, playback_query, width, row_items),
-                                move |index,
+                                move |item,
                                       (songs, columns, query, width, items): &RowData| {
-                                    let wheel = row_scroll.clone();
+                                    let index = item.index;
+                                    let wheel = row_scroll;
                                     if let Some(song) = songs.get(index) {
                                         rect()
                                             .key(song.id)

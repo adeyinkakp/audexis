@@ -7,19 +7,25 @@ pub(crate) struct KeyboardMenu {
 impl Component for KeyboardMenu {
     fn render(&self) -> impl IntoElement {
         let MenuGroup { group_id } = use_consume::<MenuGroup>();
-        let previous = use_hook(|| *Platform::get().focused_accessibility_id.peek());
+        let window = Platform::get().current_window();
+        let focused_node = window.focused_accessibility_node;
+        let previous = use_hook(|| *window.focused_accessibility_id.peek());
         use_side_effect(move || group_id.request_focus());
         use_future(move || async move {
-            let mut ticker = RenderingTicker::get();
+            let ticker = RenderingTicker::get();
             ticker.tick().await;
             if group_id.is_focused() {
-                Platform::get().send(UserEvent::FocusAccessibilityNode(
-                    AccessibilityFocusStrategy::Forward(AccessibilityFocusMovement::InsideGroup),
-                ));
+                Platform::get()
+                    .current_window()
+                    .send(UserEvent::FocusAccessibilityNode(
+                        AccessibilityFocusStrategy::Forward(
+                            AccessibilityFocusMovement::InsideGroup,
+                        ),
+                    ));
             }
         });
         use_drop(move || {
-            let role = Platform::get().focused_accessibility_node.peek().role();
+            let role = focused_node.peek().role();
             if matches!(role, AccessibilityRole::Menu | AccessibilityRole::MenuItem) {
                 previous.request_focus();
             }
@@ -38,7 +44,9 @@ impl Component for KeyboardMenu {
                 };
                 event.stop_propagation();
                 event.prevent_default();
-                Platform::get().send(UserEvent::FocusAccessibilityNode(strategy));
+                Platform::get()
+                    .current_window()
+                    .send(UserEvent::FocusAccessibilityNode(strategy));
             })
             .child(self.child.clone())
     }

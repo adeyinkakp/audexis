@@ -152,16 +152,17 @@ impl<T: Clone + PartialEq + 'static> TrackDragRow<T> {
                     ),
             );
         let on_move = self.on_move.clone();
-        DropZone::new(
-            DragZone::new(self.item.clone(), content)
+        DropZone::new(move |source: T| {
+            drop_target.set(None);
+            if source != target {
+                on_move.call((source, target.clone()));
+            }
+        })
+        .child(
+            DragZone::new(self.item.clone())
+                .child(content)
                 .drag_threshold(6.0)
                 .drag_element(preview),
-            move |source: T| {
-                drop_target.set(None);
-                if source != target {
-                    on_move.call((source, target.clone()));
-                }
-            },
         )
         .on_drag_over(move |hovered| {
             if hovered && let Some(source) = drag.peek().clone() {

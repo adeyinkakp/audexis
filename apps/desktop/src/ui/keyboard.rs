@@ -77,7 +77,7 @@ impl Component for KeyboardShortcuts {
         let provided_commands = commands.clone();
         use_provide_context(move || ShortcutCommands(provided_commands));
         let mut held = use_state(HashSet::<Code>::new);
-        let focused = *Platform::get().is_app_focused.read();
+        let focused = *Platform::get().current_window().is_app_focused.read();
         use_side_effect_with_deps(&focused, move |_| held.write().clear());
         rect()
             .expanded()
@@ -86,7 +86,7 @@ impl Component for KeyboardShortcuts {
                 held.write().remove(&event.code);
             })
             .on_global_key_down(move |event: Event<KeyboardEventData>| {
-                if is_recording() || !*Platform::get().is_app_focused.peek() {
+                if is_recording() || !*Platform::get().current_window().is_app_focused.peek() {
                     return;
                 }
                 let Some(action) = matching_action(&settings.peek(), &event) else {
@@ -101,7 +101,11 @@ impl Component for KeyboardShortcuts {
                 let modified = event
                     .modifiers
                     .intersects(Modifiers::CONTROL | Modifiers::META);
-                let role = Platform::get().focused_accessibility_node.peek().role();
+                let role = Platform::get()
+                    .current_window()
+                    .focused_accessibility_node
+                    .peek()
+                    .role();
                 if matches!(
                     role,
                     AccessibilityRole::TextInput

@@ -63,6 +63,7 @@ impl Component for TableHeader {
             .height(Size::px(36.0))
             .overflow(Overflow::Clip)
             .background(colors.card)
+            .maybe(active.is_some(), |el| el.cursor(CursorIcon::Grabbing))
             .on_sized(move |event: Event<SizedEventData>| {
                 bounds.set_if_modified((
                     event.area.min_x() as f64,
@@ -77,12 +78,9 @@ impl Component for TableHeader {
                 next.x = event.global_location().x;
                 next.y = event.global_location().y;
                 next.active |= (next.x - next.start_x).abs() >= 6.0;
-                if next.active {
-                    Cursor::set(CursorIcon::Grabbing);
-                }
                 drag.set(Some(next));
             })
-            .on_capture_global_pointer_press(move |event: Event<PointerEventData>| {
+            .on_capture_global_pointer_up(move |event: Event<PointerEventData>| {
                 let Some(mut finished) = drag.take() else {
                     return;
                 };
@@ -93,7 +91,6 @@ impl Component for TableHeader {
                 finished.y = event.global_location().y;
                 suppress_click.set(true);
                 event.prevent_default();
-                Cursor::set(CursorIcon::default());
                 let target = target_column(
                     &finished,
                     &table.peek().columns,
@@ -111,7 +108,6 @@ impl Component for TableHeader {
                 if event.key == Key::Named(NamedKey::Escape) && drag.peek().is_some() {
                     drag.set(None);
                     suppress_click.set(true);
-                    Cursor::set(CursorIcon::default());
                 }
             })
             .on_secondary_down(move |event: Event<PressEventData>| {

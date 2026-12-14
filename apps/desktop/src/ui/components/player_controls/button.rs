@@ -75,7 +75,7 @@ pub(super) fn styled_button(
 ) -> impl IntoElement {
     let colors = use_audexis_colors();
     let (width, height, icon_size) = size.dimensions(prominent);
-    TooltipContainer::new(Tooltip::new(title)).child(
+    TooltipContainer::new(Tooltip::new_text(title)).child(
         Button::new()
             .compact()
             .flat()

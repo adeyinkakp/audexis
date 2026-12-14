@@ -177,30 +177,23 @@ impl Component for Songs {
         let more = data.len() < *total.read() as usize;
         let length = data.len() + usize::from(more);
         let width = 50.0 + columns.iter().map(|col| col.width as f32).sum::<f32>();
-        let mut scroll = use_table_scroll(width, length as f32 * ROW_HEIGHT);
-        let mut position = scroll.position;
+        let mut scroll = use_table_scroll();
+        let mut controller = scroll.controller;
         use_side_effect_with_deps(&identity, move |_| {
-            let x = position.peek().0;
-            position.set((x, 0));
+            controller.scroll_to_y(0);
         });
-        let header_scroll = scroll.clone();
+        let header_scroll = scroll;
         let save_settings = settings.clone();
         let header = rect()
             .width(Size::fill())
             .height(Size::px(36.0))
             .on_wheel(move |event: Event<WheelEventData>| {
                 header_scroll.wheel(&event);
-                let mut controller = header_scroll.controller;
-                let current = *header_scroll.position.peek();
-                let (x, y) = header_scroll.deltas(&event);
-                controller.scroll_to_x(current.0 + x.round() as i32);
-                controller.scroll_to_y(current.1 + y.round() as i32);
-                event.stop_propagation();
             })
             .child(TableHeader {
                 settings: settings.clone(),
                 width,
-                offset: scroll.position.read().0,
+                offset: scroll.controller.position().x as i32,
             });
         let track_list = results::results(results::ResultsOptions {
             data,
@@ -208,7 +201,7 @@ impl Component for Songs {
             playback_query,
             width,
             row_items,
-            scroll: scroll.clone(),
+            scroll,
             identity: format!("{identity:?}"),
             length,
             busy,
@@ -298,11 +291,11 @@ impl Component for Songs {
                         items: selection_items,
                         fill: true,
                         on_navigate: Some(EventHandler::new(move |index: usize| {
-                            let (x, y) = *scroll.position.peek();
+                            let y = scroll.controller.position().y;
                             let height = scroll.viewport.peek().1;
                             let top = index as f32 * ROW_HEIGHT;
                             let bottom = top + ROW_HEIGHT;
-                            let visible_top = -y as f32;
+                            let visible_top = -y;
                             let target = if top < visible_top {
                                 top
                             } else if bottom > visible_top + height {
@@ -310,7 +303,9 @@ impl Component for Songs {
                             } else {
                                 visible_top
                             };
-                            scroll.position.set((x, -(target.max(0.).round() as i32)));
+                            scroll
+                                .controller
+                                .scroll_to_y(-(target.max(0.).round() as i32));
                         })),
                         on_select_all: Some(EventHandler::new(move |all| selecting_all.set(all))),
                         child: track_list.into_element(),

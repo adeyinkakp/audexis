@@ -101,7 +101,7 @@ impl Component for AlbumForTrack {
         });
         use_side_effect_with_deps(&id, move |_| loader.start());
         let state = loader.state();
-        match state.try_as_fulfilled() {
+        match state.ok() {
             Some(Ok(album)) => LibraryPage {
                 kind: Kind::Albums,
                 initial: Some(album.clone()),
@@ -156,7 +156,7 @@ impl Component for Playlist {
         let scope = (id, key.2.clone());
         let saved_scope = scope.clone();
         let mut retained = use_state(|| None);
-        let finished = state.try_as_fulfilled().cloned();
+        let finished = state.ok().cloned();
         use_side_effect_with_deps(&finished, move |finished| {
             if let Some(Ok(result)) = finished {
                 retained
@@ -164,7 +164,7 @@ impl Component for Playlist {
             }
         });
         let previous = retained.read();
-        let visible = state.try_as_fulfilled().or_else(|| {
+        let visible = state.ok().or_else(|| {
             previous
                 .as_ref()
                 .filter(|(saved, _)| saved == &scope)

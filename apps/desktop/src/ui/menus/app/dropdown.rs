@@ -132,9 +132,11 @@ pub(super) fn item(
                 )
             ) && let Some(id) = edit_focus
             {
-                Platform::get().send(UserEvent::FocusAccessibilityNode(
-                    AccessibilityFocusStrategy::Node(id),
-                ));
+                Platform::get()
+                    .current_window()
+                    .send(UserEvent::FocusAccessibilityNode(
+                        AccessibilityFocusStrategy::Node(id),
+                    ));
             }
             busy.set(true);
             let target = target.clone();

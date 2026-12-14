@@ -149,7 +149,7 @@ impl Component for CloudLibrary {
             );
         let state = loader.state();
         let mut retained = use_state(|| None::<Result<View, String>>);
-        let result = state.try_as_fulfilled().cloned();
+        let result = state.ok().cloned();
         use_side_effect_with_deps(&result, move |result| {
             if let Some(Ok(view)) = result {
                 retained.set_if_modified(Some(Ok(view.clone())));
@@ -163,7 +163,7 @@ impl Component for CloudLibrary {
             })
         };
         match state
-            .try_as_fulfilled()
+            .ok()
             .filter(scoped)
             .or_else(|| previous.as_ref().filter(scoped))
         {

@@ -170,7 +170,7 @@ impl Component for Missing {
         });
         let state = loader.state();
         let mut retained = use_state(|| None);
-        let fresh = state.try_as_fulfilled().cloned();
+        let fresh = state.ok().cloned();
         use_side_effect_with_deps(&fresh, move |result| {
             if let Some(Ok(data)) = result {
                 let ids: HashSet<_> = data.iter().map(|file| file.id).collect();
@@ -179,7 +179,7 @@ impl Component for Missing {
             }
         });
         let previous = retained.read();
-        let result = state.try_as_fulfilled().or(previous.as_ref());
+        let result = state.ok().or(previous.as_ref());
         let mut header = rect()
             .width(Size::fill())
             .padding((20.,24.))

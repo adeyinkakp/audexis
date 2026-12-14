@@ -29,7 +29,7 @@ impl Component for PlayerView {
             }
             let open = *open;
             let restore_size = restore_size.clone();
-            Platform::get().with_window(None, move |window| {
+            Platform::get().with_window(Platform::window_id(), move |window| {
                 if open {
                     let size = window.inner_size().to_logical::<f64>(window.scale_factor());
                     *restore_size.borrow_mut() = Some(size);
@@ -48,7 +48,7 @@ impl Component for PlayerView {
                 }
             });
         });
-        let initial_size = *Platform::get().root_size.peek();
+        let initial_size = *Platform::get().current_window().root_size.peek();
         let mut bounds = use_state(|| (initial_size.width, initial_size.height));
         let (view_width, view_height) = *bounds.read();
         let tight = !compact && view_height < 700.;
@@ -78,7 +78,8 @@ impl Component for PlayerView {
             }
             let platform = Platform::get();
             let close = platform.clone();
-            drop(platform.post_callback(move |id, context| {
+            let id = Platform::window_id();
+            drop(platform.post_callback(move |context| {
                 if let Some(window) = library_window.and_then(|id| context.windows.get(&id)) {
                     window.window().set_minimized(false);
                     window.window().focus_window();

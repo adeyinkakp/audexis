@@ -64,7 +64,7 @@ pub(crate) fn open(
         #[cfg(any(target_os = "macos", target_os = "windows"))]
         {
             let (tx, rx) = tokio::sync::oneshot::channel();
-            platform.with_window(None, move |window| {
+            platform.with_window(Platform::window_id(), move |window| {
                 let _ = tx.send(native_popup(window, items));
             });
             let result = match rx.await {

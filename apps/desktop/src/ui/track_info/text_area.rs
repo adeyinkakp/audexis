@@ -49,6 +49,8 @@ impl Component for TextArea {
                 el.on_key_down(move |event: Event<KeyboardEventData>| {
                     event.stop_propagation();
                     editable.process_event(EditableEvent::KeyDown {
+                        editor_line: Some(EditorLine::SingleParagraph),
+                        holder: Some(&holder.read()),
                         key: &event.key,
                         modifiers: event.modifiers,
                     });
@@ -58,7 +60,7 @@ impl Component for TextArea {
                         on_change.call(text);
                     }
                 })
-                .on_global_pointer_press(move |_: Event<PointerEventData>| {
+                .on_global_pointer_up(move |_: Event<PointerEventData>| {
                     dragging.set(false);
                     editable.process_event(EditableEvent::Release);
                 })

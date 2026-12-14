@@ -20,7 +20,7 @@ pub fn use_update_checks(services: Arc<AppServices>, runtime: Handle) {
                 match phase {
                     Phase::Ready => open(services.clone(), runtime.clone()),
                     Phase::Installed => {
-                        drop(Platform::get().post_callback(|_, context| context.exit()));
+                        drop(Platform::get().post_callback(|context| context.exit()));
                         break;
                     }
                     _ => {}
@@ -34,7 +34,7 @@ pub fn use_update_checks(services: Arc<AppServices>, runtime: Handle) {
 }
 
 pub fn open(services: Arc<AppServices>, runtime: Handle) {
-    drop(Platform::get().post_callback(move |_, context| {
+    drop(Platform::get().post_callback(move |context| {
         let manager = super::manager::window_manager();
         if let Some(id) = manager.update_window()
             && let Some(window) = context.windows.get(&id)
@@ -170,11 +170,7 @@ impl Component for UpdatePanel {
                             .enabled(!busy)
                             .child("Later")
                             .on_press(|_| {
-                                let platform = Platform::get();
-                                let close = platform.clone();
-                                platform.with_window(None, move |window| {
-                                    close.close_window(window.id())
-                                });
+                                Platform::get().close_window(Platform::window_id());
                             }),
                     )
                     .maybe_child(update.is_some().then(|| {

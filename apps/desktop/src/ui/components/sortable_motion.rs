@@ -15,11 +15,11 @@ pub(super) fn use_drag_offset(target: f32, reduced: bool, dragging: bool) -> f32
                 position.set_if_modified(target);
                 return;
             }
-            let mut ticker = RenderingTicker::get();
-            let platform = Platform::get();
+            let ticker = RenderingTicker::get();
+            let platform = Platform::get().current_window();
             running.set(Some(spawn(async move {
                 let started = Instant::now();
-                platform.send(UserEvent::RequestRedraw);
+                platform.request_redraw();
                 loop {
                     ticker.tick().await;
                     let t = (started.elapsed().as_secs_f32() / 0.16).min(1.0);
@@ -28,7 +28,7 @@ pub(super) fn use_drag_offset(target: f32, reduced: bool, dragging: bool) -> f32
                     if t >= 1.0 {
                         break;
                     }
-                    platform.send(UserEvent::RequestRedraw);
+                    platform.request_redraw();
                 }
                 running.set(None);
             })));

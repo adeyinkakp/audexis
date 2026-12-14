@@ -29,7 +29,7 @@ pub(crate) async fn run(
     };
     if let Some(route) = route {
         if let Some(router) = router {
-            Platform::get().with_window(None, |window| {
+            Platform::get().with_window(Platform::window_id(), |window| {
                 window.set_minimized(false);
                 window.focus_window();
             });

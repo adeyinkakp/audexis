@@ -31,7 +31,7 @@ impl Component for TrackSelectionScope {
             next.reconcile(items);
             selection.set_if_modified(next);
         });
-        let focused = *Platform::get().is_app_focused.read();
+        let focused = *Platform::get().current_window().is_app_focused.read();
         use_side_effect_with_deps(&focused, move |_| {
             modifiers.set(ModifierTracker::default());
             clicks.write().clear();

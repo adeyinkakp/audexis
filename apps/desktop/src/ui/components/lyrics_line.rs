@@ -56,11 +56,6 @@ impl Component for LyricText {
                     } else {
                         0.94 + 0.06 * amount
                     })
-                    .blur(if self.reduce_motion {
-                        0.0
-                    } else {
-                        blur.read().value()
-                    })
                     .opacity(if self.active {
                         1.0
                     } else if *hovering.read() {
@@ -87,7 +82,14 @@ impl Component for LyricText {
                             } else {
                                 colors.foreground
                             }),
-                    ),
+                    )
+                    .maybe_child((!self.reduce_motion && blur.read().value() > 0.).then(|| {
+                        rect()
+                            .position(Position::new_absolute().top(0.).left(0.))
+                            .expanded()
+                            .interactive(false)
+                            .backdrop_blur(blur.read().value())
+                    })),
             )
     }
 }

@@ -15,8 +15,7 @@ impl App for NewPlaylist {
         use_provide_context(move || runtime);
         crate::ui::theme::use_app_theme(self.services.clone());
         let name = use_state(String::new);
-        let platform = Platform::get();
-        let cancel_platform = platform.clone();
+        let window_id = Platform::window_id();
         rect()
             .expanded()
             .content(Content::Flex)
@@ -38,12 +37,10 @@ impl App for NewPlaylist {
                         playlist_id: None,
                         name,
                         on_saved: EventHandler::new(move |_| {
-                            let close = platform.clone();
-                            platform.with_window(None, move |w| close.close_window(w.id()));
+                            Platform::get().close_window(window_id);
                         }),
                         on_cancel: Some(EventHandler::new(move |_| {
-                            let close = cancel_platform.clone();
-                            cancel_platform.with_window(None, move |w| close.close_window(w.id()));
+                            Platform::get().close_window(window_id);
                         })),
                     }),
             )

@@ -152,7 +152,7 @@ pub fn open(
 ) {
     let entries = entries(column, &settings);
     let (tx, rx) = tokio::sync::oneshot::channel();
-    Platform::get().with_window(None, move |window| {
+    Platform::get().with_window(Platform::window_id(), move |window| {
         let _ = tx.send(popup(window, entries));
     });
     spawn(async move {

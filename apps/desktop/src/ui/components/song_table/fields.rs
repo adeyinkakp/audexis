@@ -21,6 +21,7 @@ impl Component for CustomFieldsEditor {
         let mut close = settings.editing_fields;
         let fields = settings.definitions.read().clone();
         let mut list = rect().width(Size::fill()).spacing(4.0);
+        let has_fields = !fields.is_empty();
         for field in fields {
             let mut remove = self.settings.clone();
             let services = services.clone();
@@ -110,7 +111,7 @@ impl Component for CustomFieldsEditor {
                     .font_size(11.0)
                     .color(colors.muted_foreground),
             )
-            .maybe_child((!settings.definitions.read().is_empty()).then(|| {
+            .maybe_child(has_fields.then(|| {
                 ScrollView::new()
                     .height(Size::px(if self.standalone { 220. } else { 100. }))
                     .child(list)

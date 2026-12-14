@@ -23,8 +23,8 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 chrono = "0.4"
 freya.workspace = true
-freya-winit = "=0.4.3"
-freya-core = "=0.4.3"
+freya-winit = "=0.5.4"
+freya-core = "=0.5.4"
 tokio.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -34,8 +34,16 @@ thiserror.workspace = true
 souvlaki.workspace = true
 rfd.workspace = true
 directories = "6.0.0"
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream", "blocking"] }
-image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+reqwest = { version = "0.12", default-features = false, features = [
+    "json",
+    "rustls-tls",
+    "stream",
+    "blocking",
+] }
+image = { version = "0.25", default-features = false, features = [
+    "jpeg",
+    "png",
+] }
 keyring = "4.2.0"
 open = "5.4.4"
 base64 = "0.22.1"
@@ -49,5 +57,21 @@ raw-window-handle = "0.6"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSArray"] }
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSView", "NSWindow", "NSToolbar", "NSResponder", "NSButton", "NSControl", "NSApplication", "NSMenu", "NSMenuItem", "NSEvent"] }
+objc2-foundation = { version = "0.3", default-features = false, features = [
+    "std",
+    "NSString",
+    "NSArray",
+] }
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+    "std",
+    "NSView",
+    "NSWindow",
+    "NSToolbar",
+    "NSResponder",
+    "NSButton",
+    "NSControl",
+    "NSApplication",
+    "NSMenu",
+    "NSMenuItem",
+    "NSEvent",
+] }

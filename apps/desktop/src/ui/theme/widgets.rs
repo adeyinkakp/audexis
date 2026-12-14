@@ -53,7 +53,12 @@ pub fn audexis_theme(mode: ThemeMode) -> Theme {
             thumb_background: Preference::Specific(p.scrollbar_thumb),
             hover_thumb_background: Preference::Specific(p.scrollbar_thumb),
             active_thumb_background: Preference::Specific(p.scrollbar_thumb),
-            size: Preference::Specific(10.0),
+            thumb_cross_size: Preference::Specific(6.0),
+            expanded_thumb_cross_size: Preference::Specific(10.0),
+            opacity: Preference::Specific(150.0),
+            expanded_opacity: Preference::Specific(255.0),
+            cross_gap: Preference::Specific(0.0),
+            expanded_cross_gap: Preference::Specific(0.0),
         },
     );
     theme.set(
@@ -93,7 +98,7 @@ pub fn audexis_theme(mode: ThemeMode) -> Theme {
             key,
             InputLayoutThemePreference {
                 corner_radius: Preference::Specific(CornerRadius::new_all(RADIUS)),
-                inner_margin: Preference::Specific(Gaps::new_all(padding)),
+                padding: Preference::Specific(Gaps::new_all(padding)),
             },
         );
     }
@@ -114,7 +119,8 @@ pub fn audexis_theme(mode: ThemeMode) -> Theme {
             hover_background: Preference::Specific(p.hover),
             select_background: Preference::Specific(p.primary_washed),
             border_fill: Preference::Specific(Color::TRANSPARENT),
-            select_border_fill: Preference::Specific(p.primary_border),
+            select_color: Preference::Specific(p.foreground),
+            focus_border_fill: Preference::Specific(p.primary_border),
             corner_radius: Preference::Specific(CornerRadius::new_all(5.)),
             color: Preference::Specific(p.foreground),
         },

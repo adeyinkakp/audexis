@@ -17,7 +17,8 @@ pub(crate) fn open(
         crate::ui::hooks::request_expanded_player();
         if let Some(library_window) = library_window {
             let close = platform.clone();
-            drop(platform.post_callback(move |current, context| {
+            let current = Platform::window_id();
+            drop(platform.post_callback(move |context| {
                 if let Some(window) = context.windows.get(&library_window) {
                     window.window().set_minimized(false);
                     window.window().focus_window();
@@ -28,7 +29,8 @@ pub(crate) fn open(
         }
         return;
     }
-    drop(platform.post_callback(move |source, context| {
+    let source = Platform::window_id();
+    drop(platform.post_callback(move |context| {
         let manager = crate::ui::windows::manager::window_manager();
         if let Some(id) = manager.player_window(true)
             && let Some(window) = context.windows.get(&id)

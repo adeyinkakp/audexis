@@ -42,7 +42,7 @@ impl Component for FavoriteButton {
         });
         let result = loader.state();
         let loved = result
-            .try_as_fulfilled()
+            .ok()
             .filter(|(loaded, _)| *loaded == id)
             .and_then(|(_, r)| r.as_ref().ok())
             .copied()
@@ -54,7 +54,7 @@ impl Component for FavoriteButton {
         } else {
             "Add to Favorites"
         };
-        TooltipContainer::new(Tooltip::new(title)).child(
+        TooltipContainer::new(Tooltip::new_text(title)).child(
             Button::new()
                 .compact()
                 .flat()

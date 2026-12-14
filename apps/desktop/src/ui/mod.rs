@@ -43,7 +43,7 @@ pub fn launch(services: Arc<AppServices>, runtime: Handle) {
 pub fn launch_settings(services: Arc<AppServices>, runtime: Handle) {
     let manager = window_manager::window_manager();
     if let Some(window_id) = manager.open_settings() {
-        Platform::get().focus_window(Some(window_id));
+        Platform::get().focus_window(window_id);
         return;
     }
 
@@ -62,7 +62,7 @@ pub fn launch_settings(services: Arc<AppServices>, runtime: Handle) {
     });
 
     let platform = Platform::get();
-    drop(platform.post_callback(move |_, context| {
+    drop(platform.post_callback(move |context| {
         let window_id = context.launch_window(window);
         manager_on_launch.set_settings_window(window_id);
     }));

@@ -126,12 +126,7 @@ impl Component for HeaderCell {
                     .width(Size::px(8.0))
                     .height(Size::fill())
                     .center()
-                    .on_pointer_enter(|_| Cursor::set(CursorIcon::ColResize))
-                    .on_pointer_leave(move |_| {
-                        if drag.peek().is_none() {
-                            Cursor::set(CursorIcon::default());
-                        }
-                    })
+                    .cursor(CursorIcon::ColResize)
                     .a11y_focusable(true)
                     .a11y_alt(format!(
                         "Resize {title}; left and right arrows adjust width"
@@ -177,9 +172,8 @@ impl Component for HeaderCell {
                             event.prevent_default();
                         }
                     })
-                    .on_global_pointer_press(move |_| {
+                    .on_global_pointer_up(move |_| {
                         if drag.take().is_some() {
-                            Cursor::set(CursorIcon::default());
                             save_resize.save(&resize_services);
                         }
                     })

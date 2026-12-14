@@ -99,7 +99,7 @@ pub(crate) fn use_title_geometry() -> (f32, f32) {
     use_hook(move || {
         let mut geometry = geometry;
         let (tx, rx) = tokio::sync::oneshot::channel();
-        Platform::get().with_window(None, move |window| {
+        Platform::get().with_window(Platform::window_id(), move |window| {
             let _ = tx.send(native_title_geometry(window));
         });
         spawn(async move {

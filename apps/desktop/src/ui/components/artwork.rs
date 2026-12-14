@@ -87,7 +87,7 @@ impl Component for VisibleArtwork {
             .map(|file| file.path.clone())
             .unwrap_or_else(|| self.path.clone());
         let revision = crate::ui::hooks::use_library().artwork_revision();
-        let scale = *Platform::get().scale_factor.read();
+        let scale = *Platform::get().current_window().scale_factor.read();
         let edge = audexis_core::artwork::thumbnail_edge((self.size as f64 * scale).ceil() as u32);
         let backdrop = self.backdrop.is_some();
         let cached = if backdrop {
@@ -141,21 +141,18 @@ impl Component for VisibleArtwork {
             loader.start();
         });
         let state = loader.state();
-        let completed = state
-            .try_as_fulfilled()
-            .and_then(|result| result.as_ref().ok())
-            .cloned();
+        let completed = state.ok().and_then(|result| result.as_ref().ok()).cloned();
         let image_key = completed
             .as_ref()
             .and_then(|artwork| artwork.as_ref())
             .map(|artwork| artwork.hash);
         use_side_effect_with_deps(&(image_key, completed.is_some()), move |_| {
             let state = loader.state();
-            if let Some(Ok(artwork)) = state.try_as_fulfilled() {
+            if let Some(Ok(artwork)) = state.ok() {
                 retained.set(artwork.clone());
             }
         });
-        let artwork = match state.try_as_fulfilled() {
+        let artwork = match state.ok() {
             Some(Ok(artwork)) => artwork.clone(),
             Some(Err(_)) | None => retained.read().clone().or(cached),
         };

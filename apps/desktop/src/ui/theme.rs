@@ -27,7 +27,7 @@ fn theme_for(preference: ThemePreference) -> Theme {
     match preference {
         ThemePreference::Light => audexis_light_theme(),
         ThemePreference::Dark => audexis_dark_theme(),
-        ThemePreference::System => match *Platform::get().preferred_theme.read() {
+        ThemePreference::System => match *Platform::get().current_window().preferred_theme.read() {
             PreferredTheme::Dark => audexis_dark_theme(),
             PreferredTheme::Light => audexis_light_theme(),
         },

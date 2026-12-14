@@ -40,7 +40,7 @@ impl Component for Sidebar {
         });
         let state = loader.state();
         let mut retained = use_state(|| None::<Result<Vec<(i64, String)>, String>>);
-        let result = state.try_as_fulfilled().cloned();
+        let result = state.ok().cloned();
         use_side_effect_with_deps(&result, move |result| {
             if let Some(Ok(items)) = result {
                 retained.set_if_modified(Some(Ok(items.clone())));
@@ -51,7 +51,7 @@ impl Component for Sidebar {
             .width(Size::fill())
             .height(Size::flex(1.))
             .spacing(4.);
-        match state.try_as_fulfilled().or(previous.as_ref()) {
+        match state.ok().or(previous.as_ref()) {
             Some(Ok(items)) => {
                 for (id, title) in items {
                     playlists = playlists.child(nav(

@@ -4,7 +4,7 @@ use freya::prelude::*;
 use std::sync::Arc;
 
 pub(crate) fn open(services: Arc<AppServices>, runtime: tokio::runtime::Handle) {
-    drop(Platform::get().post_callback(move |_, context| {
+    drop(Platform::get().post_callback(move |context| {
         let manager = super::manager::window_manager();
         if let Some(id) = manager.equalizer_window()
             && let Some(window) = context.windows.get(&id)

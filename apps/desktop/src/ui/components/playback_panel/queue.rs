@@ -73,7 +73,8 @@ impl Component for QueuePanel {
                     } else {
                         VisibilityViewport::new()
                             .child(
-                                VirtualScrollView::new_with_data_controlled(queue, |index, queue: &QueueInfo| {
+                                VirtualScrollView::new_with_data_controlled(queue, |item, queue: &QueueInfo| {
+                                    let index = item.index;
                                     rect()
                                         .key(queue.queue_ids[index].clone())
                                         .height(Size::px(68.0))

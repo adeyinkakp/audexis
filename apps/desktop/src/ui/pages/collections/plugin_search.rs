@@ -393,7 +393,7 @@ impl Component for PluginPage {
                     .width(Size::fill())
                     .padding(28.)
                     .spacing(16.)
-                    .maybe_child(downloads.then(|| header))
+                    .maybe_child(downloads.then_some(header))
                     .maybe_child(feedback.map(|r| match r {
                         Ok(message) => label().text(message).color(colors.foreground),
                         Err(error) => label().text(error).color(colors.destructive),

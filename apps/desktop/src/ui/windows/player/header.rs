@@ -103,7 +103,7 @@ impl Component for PlayerHeader {
                     move |_| {
                         let next = !*pinned.peek();
                         pinned.set(next);
-                        Platform::get().with_window(None, move |window| {
+                        Platform::get().with_window(Platform::window_id(), move |window| {
                             window.set_window_level(if next {
                                 WindowLevel::AlwaysOnTop
                             } else {

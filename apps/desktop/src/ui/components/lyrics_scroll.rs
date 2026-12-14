@@ -9,7 +9,7 @@ const FOLLOW_DURATION: Duration = Duration::from_millis(650);
 #[derive(Clone, Copy)]
 pub(super) struct LyricsScroll {
     pub controller: ScrollController,
-    position: State<(i32, i32)>,
+    last_follow: State<i32>,
     task: State<Option<TaskHandle>>,
 }
 
@@ -23,32 +23,35 @@ impl LyricsScroll {
     pub fn follow_to(&mut self, target: i32, reduce_motion: bool) {
         self.stop();
         let target = target.min(0);
-        let from = self.position.peek().1;
+        self.controller.stop();
+        let from = self.controller.position().y as i32;
         if from == target {
             return;
         }
         if reduce_motion {
-            self.position.set((0, target));
+            self.controller.scroll_to_y(target);
+            self.last_follow.set(self.controller.position().y as i32);
             return;
         }
-        let mut position = self.position;
+        let mut controller = self.controller;
+        let mut last_follow = self.last_follow;
         let mut task = self.task;
-        let mut ticker = RenderingTicker::get();
-        let platform = Platform::get();
+        let ticker = RenderingTicker::get();
+        let platform = Platform::get().current_window();
         task.set(Some(spawn(async move {
             let started = Instant::now();
-            platform.send(UserEvent::RequestRedraw);
+            platform.request_redraw();
             loop {
                 ticker.tick().await;
                 let progress = started.elapsed().as_secs_f64() / FOLLOW_DURATION.as_secs_f64();
                 let y = interpolate(from, target, progress);
-                if position.peek().1 != y {
-                    position.set((0, y));
+                if controller.scroll_to_y(y) {
+                    last_follow.set(controller.position().y as i32);
                 }
                 if progress >= 1.0 {
                     break;
                 }
-                platform.send(UserEvent::RequestRedraw);
+                platform.request_redraw();
             }
             task.set(None);
         })));
@@ -64,34 +67,22 @@ fn interpolate(from: i32, to: i32, progress: f64) -> i32 {
 pub(super) fn use_lyrics_scroll_controller(
     mut on_manual_scroll: impl FnMut() + 'static,
 ) -> LyricsScroll {
-    let mut position = use_state(|| (0, 0));
+    let controller = use_scroll_controller(ScrollConfig::default);
     let mut task = use_state(|| None::<TaskHandle>);
-    let controller = use_hook(move || {
-        ScrollController::managed(
-            State::create(()),
-            State::create(Vec::new()),
-            State::create(Callback::new(move |event| {
-                let current = *position.peek();
-                let next = match event {
-                    ScrollEvent::X(_) => (0, current.1),
-                    ScrollEvent::Y(y) => (0, y.min(0)),
-                };
-                if current == next {
-                    return false;
-                }
-                on_manual_scroll();
-                if let Some(running) = task.take() {
-                    running.cancel();
-                }
-                position.set(next);
-                true
-            })),
-            State::create(Callback::new(move |_| *position.read())),
-        )
+    let mut last_follow = use_state(|| 0);
+    use_side_effect(move || {
+        let y = controller.position().y as i32;
+        if y != *last_follow.peek() {
+            last_follow.set(y);
+            if let Some(running) = task.take() {
+                running.cancel();
+            }
+            on_manual_scroll();
+        }
     });
     LyricsScroll {
         controller,
-        position,
+        last_follow,
         task,
     }
 }

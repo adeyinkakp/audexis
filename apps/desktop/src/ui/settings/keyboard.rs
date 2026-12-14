@@ -110,8 +110,12 @@ impl Component for ShortcutRow {
                                     .font_size(12.),
                             )
                             .on_press(move |_| {
-                                return_focus
-                                    .set(Some(*Platform::get().focused_accessibility_id.peek()));
+                                return_focus.set(Some(
+                                    *Platform::get()
+                                        .current_window()
+                                        .focused_accessibility_id
+                                        .peek(),
+                                ));
                                 recording.set(Some(action));
                                 error.set(None);
                             }),

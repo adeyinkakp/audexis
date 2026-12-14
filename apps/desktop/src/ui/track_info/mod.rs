@@ -66,7 +66,7 @@ pub fn open(services: Arc<AppServices>, runtime: Handle, tracks: Vec<(i64, Strin
         return;
     }
     let window = window_config(services, runtime, tracks, tab);
-    drop(Platform::get().post_callback(move |_, context| {
+    drop(Platform::get().post_callback(move |context| {
         context.launch_window(window);
     }));
 }
