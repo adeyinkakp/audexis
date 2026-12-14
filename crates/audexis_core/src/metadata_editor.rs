@@ -204,7 +204,7 @@ pub async fn save_with_progress(
     result
 }
 
-async fn save_one(db: Database, file: EditFile) -> SaveResult {
+async fn save_one(db: Database, mut file: EditFile) -> SaveResult {
     let started = std::time::Instant::now();
     let mut result = SaveResult {
         attempted: 1,
@@ -218,6 +218,23 @@ async fn save_one(db: Database, file: EditFile) -> SaveResult {
             Err(error) => result.failures.push(format!("{path}: {error}")),
         }
         return result;
+    }
+    match sqlx::query_scalar::<_, String>(
+        "SELECT path FROM files WHERE id=? AND cloud_connection_id IS NULL AND missing_since IS NULL"
+    ).bind(id).fetch_optional(&db.pool).await {
+        Ok(Some(current)) => {
+            if file.original.path != Path::new(&current) {
+                Arc::make_mut(&mut file.original).path = current.into();
+            }
+        }
+        Ok(None) => {
+            result.failures.push(format!("{path}: file is no longer available"));
+            return result;
+        }
+        Err(e) => {
+            result.failures.push(format!("{path}: {e}"));
+            return result;
+        }
     }
     let written = tokio::task::spawn_blocking(move || {
         let changes = file.changes();

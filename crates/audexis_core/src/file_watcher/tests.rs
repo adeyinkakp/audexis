@@ -36,6 +36,10 @@ async fn context(dir: &Directory) -> WatcherContext {
         files,
         library_scan_lock: Arc::default(),
         pending_worker_running: Arc::default(),
+        organize: Arc::default(),
+        recent_moves: Arc::new(Mutex::new(lru::LruCache::new(
+            std::num::NonZeroUsize::new(1024).unwrap(),
+        ))),
         status,
     }
 }

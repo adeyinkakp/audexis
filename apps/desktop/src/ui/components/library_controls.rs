@@ -10,7 +10,7 @@ pub struct LibraryControls;
 impl Component for LibraryControls {
     fn render(&self) -> impl IntoElement {
         let services = use_consume::<Arc<AppServices>>();
-        let _runtime = use_consume::<tokio::runtime::Handle>();
+        let runtime = use_consume::<tokio::runtime::Handle>();
         let library = use_library();
         let status = library.watcher_status();
         use_side_effect_with_deps(&status.busy, move |busy| {
@@ -23,6 +23,7 @@ impl Component for LibraryControls {
         let mut error = use_state(|| None::<String>);
         let watcher = services.watcher.clone();
         let rescan = watcher.clone();
+        let show_logs = status.error.is_some();
         rect().width(Size::fill()).spacing(8.0).child(
             rect()
                 .width(Size::fill())
@@ -39,6 +40,18 @@ impl Component for LibraryControls {
                         .or_else(|| error.read().clone())
                         .map(|e| label().text(e).color(colors.destructive)),
                 )
+                .maybe_child(show_logs.then(|| {
+                    Button::new()
+                        .outline()
+                        .compact()
+                        .child("View logs")
+                        .on_press(move |_| {
+                            crate::ui::settings::request_section(
+                                crate::ui::settings::Section::Logs,
+                            );
+                            crate::ui::launch_settings(services.clone(), runtime.clone());
+                        })
+                }))
                 .child(rect().width(Size::flex(1.)))
                 .child(
                     Button::new()

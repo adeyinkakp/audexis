@@ -158,6 +158,34 @@ impl Component for LibraryPanel {
                     .content(Content::Flex)
                     .spacing(16.)
                     .cross_align(Alignment::Center)
+                    .child(Button::new().flat().compact()
+                        .enabled(d.loaded && !d.busy && (watcher.is_some() || d.value.auto_organize))
+                        .child(Checkbox::new().selected(d.value.auto_organize))
+                        .on_press(move |_| {
+                            let current = draft.peek().value.auto_organize;
+                            draft.write().value.auto_organize = !current;
+                        }))
+                    .child(
+                        rect()
+                            .width(Size::flex(1.))
+                            .spacing(6.)
+                            .child(label().text("Automatically organize music"))
+                            .child(
+                                label()
+                                    .text("Move songs into folders using their tags. New songs and tag edits are handled automatically. Turning this off leaves files in place.")
+                                    .font_size(12.)
+                                    .color(colors.muted_foreground),
+                            )
+                            .child(label().text("Artist  /  Album  /  Disc (if tagged)  /  Original filename").font_size(12.).color(colors.muted_foreground)),
+                    ),
+            )
+            .child(
+                rect()
+                    .width(Size::fill())
+                    .horizontal()
+                    .content(Content::Flex)
+                    .spacing(16.)
+                    .cross_align(Alignment::Center)
                     .child(
                         rect()
                             .width(Size::flex(1.))

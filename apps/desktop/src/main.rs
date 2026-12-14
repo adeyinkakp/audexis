@@ -1,4 +1,5 @@
 mod cloud_auth;
+mod logging;
 pub mod services;
 mod startup;
 mod ui;

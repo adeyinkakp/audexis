@@ -67,10 +67,6 @@ pub(in crate::worker) fn update_controls_metadata<P>(
 ) where
     P: Producer<Item = f32> + Observer + Send,
 {
-    #[cfg(target_os = "macos")]
-    let cover_url = None;
-
-    #[cfg(not(target_os = "macos"))]
     let cover_url = metadata
         .cover_url
         .as_deref()

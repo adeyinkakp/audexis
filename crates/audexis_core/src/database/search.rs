@@ -1,13 +1,21 @@
 use sqlx::{QueryBuilder, Sqlite, SqlitePool};
 use std::collections::BTreeMap;
 
-// pub(crate) fn prefix_terms(value: &str) -> String {
-//     value
-//         .split_whitespace()
-//         .map(|term| format!("\"{}\"*", term.replace('"', "\"\"")))
-//         .collect::<Vec<_>>()
-//         .join(" AND ")
-// }
+pub(crate) fn prefix_terms(value: &str) -> String {
+    value
+        .split_whitespace()
+        .map(|term| format!("\"{}\"*", term.replace('"', "\"\"")))
+        .collect::<Vec<_>>()
+        .join(" AND ")
+}
+
+pub(super) fn or_lyrics(sql: &mut QueryBuilder<'_, Sqlite>, search: &str) {
+    if search.chars().any(char::is_alphanumeric) {
+        sql.push(" OR songs.id IN (SELECT rowid FROM media_search WHERE media_search MATCH ")
+            .push_bind(format!("lyrics : ({})", prefix_terms(search)))
+            .push(")");
+    }
+}
 
 pub(crate) async fn refresh_pending(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     loop {

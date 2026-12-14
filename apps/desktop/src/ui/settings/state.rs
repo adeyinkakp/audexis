@@ -3,6 +3,7 @@ pub(super) struct Preferences {
     pub(super) theme: audexis_core::config::ThemePreference,
     pub(super) density: audexis_core::config::Density,
     pub(super) reduce_motion: bool,
+    pub(super) auto_organize: bool,
     pub(super) folders: Vec<String>,
 }
 #[derive(Clone)]

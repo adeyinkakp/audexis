@@ -20,6 +20,7 @@ pub async fn cycle(
     let client = context.client()?;
     client.verify(&context.server_user_id).await?;
     pull(context, &client).await?;
+    store::relink_files(&context.db.pool, &context.connection_id).await?;
     context.refresh_library().await?;
     if upload_local || process_jobs {
         progress.send_modify(|p| p.phase = super::super::SyncPhase::Discovering);

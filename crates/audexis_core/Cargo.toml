@@ -16,6 +16,7 @@ sqlx.workspace = true
 notify.workspace = true
 notify-debouncer-full.workspace = true
 walkdir.workspace = true
+same-file = "1"
 uuid.workspace = true
 
 symphonia.workspace = true

@@ -163,7 +163,9 @@ impl Component for LibraryPage {
             .a11y_id(search_id)
             .auto_focus(kind == Kind::Search)
             .width(Size::px(300.))
-            .placeholder(if current.is_some() {
+            .placeholder(if kind == Kind::Search {
+                "Search songs, artists, albums, lyrics…".to_owned()
+            } else if current.is_some() {
                 format!(
                     "Search this {}",
                     kind.title().trim_end_matches('s').to_lowercase()

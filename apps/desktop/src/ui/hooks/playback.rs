@@ -152,31 +152,84 @@ pub(super) fn provide_playback(services: Arc<AppServices>) {
         }
     });
     let player = services.player.clone();
-    let metadata_player = services.player.clone();
+    let controls_runtime = use_consume::<tokio::runtime::Handle>();
     let metadata_key = (
+        state.read().id,
         state.read().path.clone(),
         state.read().duration,
         cloud_track.read().clone(),
     );
-    use_side_effect_with_deps(&metadata_key, move |(path, duration, cloud)| {
-        if let (Some(player), Some((cloud_path, track))) = (metadata_player.as_ref(), cloud)
-            && path.as_ref() == Some(cloud_path)
-        {
-            let _ = player.send(PlayerCmd::UpdateControlsMetadata {
-                metadata: audexis_audio::PartialMetadata {
-                    title: Some(track.title()),
-                    artist: Some(track.artist()),
-                    album: track
-                        .metadata
-                        .tags
-                        .get("album")
-                        .and_then(|v| v.first())
-                        .cloned(),
+    let source = use_reactive(&metadata_key);
+    let controls = services.clone();
+    let mut metadata_task = use_hook(move || {
+        FutureTask::create(move || {
+            let (id, path, duration, cloud) = source.peek().clone();
+            let services = controls.clone();
+            let runtime = controls_runtime.clone();
+            async move {
+                let path = path?;
+                let player = services.player.clone()?;
+                let current = || {
+                    let receiver = player.subscribe();
+                    let snapshot = receiver.borrow();
+                    snapshot.id == id && snapshot.path.as_ref() == Some(&path)
+                };
+                let (title, artist, album) =
+                    if let Some((_, track)) = cloud.filter(|(p, _)| p == &path) {
+                        (
+                            track.title(),
+                            track.artist(),
+                            track
+                                .metadata
+                                .tags
+                                .get("album")
+                                .and_then(|v| v.first())
+                                .cloned(),
+                        )
+                    } else {
+                        let db = services.db.clone();
+                        let info = runtime
+                            .spawn(async move { db.track_display(id).await })
+                            .await
+                            .ok()?
+                            .ok()??;
+                        (info.title, info.artist, Some(info.album))
+                    };
+                if !current() {
+                    return None;
+                }
+                let mut metadata = audexis_audio::PartialMetadata {
+                    title: Some(title),
+                    artist: Some(artist),
+                    album,
                     cover_url: None,
-                    duration: Some(*duration),
-                },
-            });
-        }
+                    duration: Some(duration),
+                };
+                let _ = player.send(PlayerCmd::UpdateControlsMetadata {
+                    metadata: metadata.clone(),
+                });
+                let task = runtime.spawn(controls_cover(services, id, path.clone()));
+                let _abort = AbortLibraryLoad(task.abort_handle());
+                let cover = match task.await {
+                    Ok(Ok(cover)) => cover?,
+                    Ok(Err(error)) => {
+                        tracing::warn!(file_id=id, %error, "Could not prepare media controls artwork");
+                        return None;
+                    }
+                    Err(_) => return None,
+                };
+                if !current() {
+                    return None;
+                }
+                metadata.cover_url = Some(cover_url(&cover)?);
+                let _ = player.send(PlayerCmd::UpdateControlsMetadata { metadata });
+                Some(cover)
+            }
+        })
+    });
+    use_side_effect_with_deps(&metadata_key, move |_| {
+        metadata_task.cancel();
+        metadata_task.start();
     });
     use_provide_context(move || Playback {
         expanded,
@@ -188,48 +241,58 @@ pub(super) fn provide_playback(services: Arc<AppServices>) {
         player,
         library_request,
     });
-    let controls_runtime = use_consume::<tokio::runtime::Handle>();
     use_future(move || {
         let player = services.player.clone();
-        let db = services.db.clone();
-        let runtime = controls_runtime.clone();
         async move {
             if let Some(player) = player {
                 let mut receiver = player.subscribe();
-                let initial = receiver.borrow_and_update().clone();
-                state.set(initial);
-                let mut controls_key = None;
+                state.set(receiver.borrow_and_update().clone());
                 while receiver.changed().await.is_ok() {
-                    let next = receiver.borrow_and_update().clone();
-                    let key = (next.id, next.path.clone());
-                    state.set(next.clone());
-                    if controls_key.as_ref() != Some(&key) {
-                        controls_key = Some(key.clone());
-                        if next.id > 0 && next.path.is_some() {
-                            let db = db.clone();
-                            if let Ok(Ok(Some(info))) = runtime
-                                .spawn(async move { db.track_display(next.id).await })
-                                .await
-                            {
-                                let current = receiver.borrow().clone();
-                                if (current.id, current.path) == key {
-                                    let _ = player.send(PlayerCmd::UpdateControlsMetadata {
-                                        metadata: audexis_audio::PartialMetadata {
-                                            title: Some(info.title),
-                                            artist: Some(info.artist),
-                                            album: Some(info.album),
-                                            cover_url: None,
-                                            duration: Some(next.duration),
-                                        },
-                                    });
-                                }
-                            }
-                        }
-                    }
+                    state.set(receiver.borrow_and_update().clone());
                 }
             }
         }
     });
+}
+
+async fn controls_cover(
+    services: Arc<AppServices>,
+    id: i64,
+    path: String,
+) -> Result<Option<tempfile::TempPath>, String> {
+    if path.starts_with("cloud-library://") {
+        let context = services.cloud_context()?;
+        context
+            .ensure_library_artwork(id, &path)
+            .await
+            .map_err(|e| e.to_string())?;
+        services.artwork.invalidate_source(id, &path).await;
+    }
+    let Some(art) = services.artwork.load(id, path).await? else {
+        return Ok(None);
+    };
+    tokio::task::spawn_blocking(move || {
+        use std::io::Write;
+        let mut file = tempfile::Builder::new()
+            .prefix("audexis-cover-")
+            .suffix(".png")
+            .tempfile()?;
+        file.write_all(&art.bytes)?;
+        Ok::<_, std::io::Error>(Some(file.into_temp_path()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())
+}
+
+#[cfg(not(target_os = "windows"))]
+fn cover_url(path: &std::path::Path) -> Option<String> {
+    reqwest::Url::from_file_path(path).ok().map(Into::into)
+}
+
+#[cfg(target_os = "windows")]
+fn cover_url(path: &std::path::Path) -> Option<String> {
+    Some(format!("file://{}", path.to_str()?))
 }
 
 struct AbortLibraryLoad(tokio::task::AbortHandle);

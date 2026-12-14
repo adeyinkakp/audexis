@@ -20,9 +20,9 @@ mod cloud;
 mod components;
 mod keyboard;
 mod library;
+mod logs;
 mod media_tools;
 mod metadata;
-mod unsupported;
 mod updates;
 
 use appearance::AppearancePanel;
@@ -62,6 +62,7 @@ impl Component for Settings {
                 theme: config.theme,
                 density: config.density,
                 reduce_motion: config.reduce_motion,
+                auto_organize: config.auto_organize,
                 folders: Vec::new(),
             };
             Draft {
@@ -235,7 +236,7 @@ impl Component for Settings {
                             .child(Panel {
                                 section: Section::Logs,
                                 selected,
-                                child: unsupported::view("Logs", "Backend logs are not available yet.", colors.clone()),
+                                child: logs::LogsPanel.into_element(),
                             }),
                     ),
             )

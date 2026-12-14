@@ -80,6 +80,8 @@ pub struct Track {
     pub id: String,
     pub revision: i64,
     pub sha256: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio_sha256: Option<String>,
     pub size: i64,
     pub file_name: String,
     #[serde(default = "added_at_now")]
@@ -142,6 +144,8 @@ pub struct Changes {
 pub struct UploadRequest {
     pub operation_id: String,
     pub sha256: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio_sha256: Option<String>,
     pub size: i64,
     pub file_name: String,
     #[serde(default = "added_at_now")]

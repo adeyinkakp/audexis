@@ -141,7 +141,7 @@ impl FileWatcher {
     ) -> Result<(), DatabaseError> {
         let path = metadata.path.clone();
         let started = std::time::Instant::now();
-        let (duration_ms, hash, stat) = async_runtime::spawn_blocking(move || {
+        let (duration_ms, hash, audio_hash, stat) = async_runtime::spawn_blocking(move || {
             let hash = super::hashing::attempt_file_hash(&path);
             let stat = crate::library_files::metadata(&path)
                 .ok()
@@ -163,6 +163,7 @@ impl FileWatcher {
                     read_duration_ms(&path)
                 },
                 hash,
+                crate::audio_hash::audio_sha256(&path),
                 stat,
             )
         })
@@ -275,7 +276,7 @@ impl FileWatcher {
 
         sqlx::query(
             "UPDATE files
-               SET status = 'ok', format = ?1, last_validated = ?2, duration_ms = CASE WHEN ?6 THEN duration_ms ELSE ?3 END, hash = ?5, size = COALESCE(?7, size), modified_at = COALESCE(?8, modified_at)
+               SET audio_sha256 = ?9, status = 'ok', format = ?1, last_validated = ?2, duration_ms = CASE WHEN ?6 THEN duration_ms ELSE ?3 END, hash = ?5, size = COALESCE(?7, size), modified_at = COALESCE(?8, modified_at)
                WHERE id = ?4",
         )
         .bind(metadata.tag_format.to_string())
@@ -286,6 +287,7 @@ impl FileWatcher {
         .bind(preserve_duration)
         .bind(stat.map(|value| value.0))
         .bind(stat.map(|value| value.1))
+        .bind(audio_hash)
         .execute(&mut *tx)
         .await
         .map_err(DatabaseError::Sqlx)?;

@@ -24,7 +24,7 @@ pub(super) fn view(
                     Section::Metadata => "Field selections are saved automatically.",
                     Section::CustomFields => "Saved fields apply immediately.",
                     Section::MediaTools => "Extra tools",
-                    Section::Logs => "Backend logs",
+                    Section::Logs => "App logs",
                     Section::Cloud => "Connection credentials are stored securely.",
                     _ => {
                         if d.busy {
@@ -69,6 +69,14 @@ pub(super) fn view(
                             let svc = services.clone();
                             let result = runtime
                                 .spawn(async move {
+                                    let organization_changed =
+                                        value.auto_organize != previous.auto_organize;
+                                    if organization_changed
+                                        && value.auto_organize
+                                        && svc.watcher.is_none()
+                                    {
+                                        return Err("Library watcher is unavailable".to_string());
+                                    }
                                     if value.folders != previous.folders {
                                         let watcher = svc
                                             .watcher
@@ -96,11 +104,18 @@ pub(super) fn view(
                                         }
                                     }
                                     svc.update_config(|c| {
+                                        c.auto_organize = value.auto_organize;
                                         c.theme = value.theme;
                                         c.density = value.density;
                                         c.reduce_motion = value.reduce_motion;
                                     })
-                                    .map_err(|e| e.to_string())
+                                    .map_err(|e| e.to_string())?;
+                                    if organization_changed && let Some(watcher) = &svc.watcher {
+                                        watcher
+                                            .set_auto_organize(value.auto_organize)
+                                            .map_err(|e| e.to_string())?;
+                                    }
+                                    Ok(())
                                 })
                                 .await
                                 .map_err(|e| e.to_string())

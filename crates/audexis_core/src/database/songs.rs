@@ -38,6 +38,8 @@ pub struct SongRow {
     #[sqlx(default)]
     pub playlist_ord: Option<i64>,
     #[sqlx(default)]
+    pub manual_playlist: bool,
+    #[sqlx(default)]
     pub disc_number: Option<i64>,
     #[sqlx(default)]
     pub track_number: Option<i64>,
@@ -100,9 +102,11 @@ pub struct SongQueue {
 
 fn filtered<'a>(select: &str, search: &str) -> QueryBuilder<'a, Sqlite> {
     let mut sql = QueryBuilder::new(format!(
-        "{select} FROM ({SONG_SOURCE}) AS songs WHERE instr(lower(title || ' ' || artist || ' ' || album || ' ' || path),lower("
+        "{select} FROM ({SONG_SOURCE}) AS songs WHERE (instr(lower(title || ' ' || artist || ' ' || album || ' ' || path),lower("
     ));
     sql.push_bind(search.trim().to_owned()).push(")) > 0");
+    super::search::or_lyrics(&mut sql, search);
+    sql.push(")");
     sql
 }
 fn order(sql: &mut QueryBuilder<'_, Sqlite>, sort: &SongSort, descending: bool) {
@@ -191,6 +195,11 @@ impl Database {
         query: &SongQuery,
         selected_id: i64,
     ) -> Result<SongQueue, String> {
+        if !query.search.trim().is_empty() {
+            super::search::refresh_pending(&self.pool)
+                .await
+                .map_err(|e| e.to_string())?;
+        }
         let mut sql = filtered("SELECT id,path", &query.search);
         order(&mut sql, &query.sort, query.descending);
         let tracks: Vec<QueueSong> = sql
@@ -225,6 +234,9 @@ impl Database {
         offset: usize,
         columns: &[SongSort],
     ) -> Result<SongPage, sqlx::Error> {
+        if !search.trim().is_empty() {
+            super::search::refresh_pending(&self.pool).await?;
+        }
         let mut tx = self.pool.begin().await?;
         let total = filtered("SELECT COUNT(*)", search)
             .build_query_scalar()

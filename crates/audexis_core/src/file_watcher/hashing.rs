@@ -4,7 +4,7 @@ use std::{
     path::Path,
 };
 
-fn sha256_file(path: &Path) -> io::Result<String> {
+pub(crate) fn sha256_file(path: &Path) -> io::Result<String> {
     let mut file = crate::library_files::open(path)?;
     let before = file.metadata()?;
     if !before.is_file() {

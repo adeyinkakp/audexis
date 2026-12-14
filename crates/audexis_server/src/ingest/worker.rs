@@ -95,6 +95,9 @@ pub async fn run(state: Arc<AppState>) {
             if let Err(error) = cleanup(&state).await {
                 tracing::warn!(status=%error.0,"Cloud cleanup failed")
             }
+            if let Err(error) = audio_backfill::backfill_one(&state).await {
+                tracing::warn!(reason=%error.1,"Cloud audio hash backfill deferred");
+            }
             last_cleanup = tokio::time::Instant::now();
         }
     }

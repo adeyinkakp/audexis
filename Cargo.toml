@@ -53,6 +53,6 @@ audioadapter-buffers = "4"
 
 freya = { version = "0.4.3", features = ["router", "icons-lucide", "winit"] }
 
-souvlaki = "0.8.3"
+souvlaki = "0.9.3"
 rfd = "0.17"
 yt-dlp = "2.11.0"

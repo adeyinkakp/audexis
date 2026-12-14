@@ -104,6 +104,46 @@ impl Database {
         }
         tx.commit().await
     }
+    pub async fn move_playlist_track(
+        &self,
+        playlist: i64,
+        from: (i64, i64),
+        to: (i64, i64),
+    ) -> Result<(), sqlx::Error> {
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        super::smart_playlists::ensure_manual(&mut tx, playlist).await?;
+        let (first, last) = if from.0 < to.0 {
+            (from, to)
+        } else {
+            (to, from)
+        };
+        let rows: Vec<(i64, i64)> = sqlx::query_as(
+            "SELECT ord,file_id FROM playlist_tracks WHERE playlist_id=? AND ord BETWEEN ? AND ? ORDER BY ord"
+        ).bind(playlist).bind(first.0).bind(last.0).fetch_all(&mut *tx).await?;
+        if rows.first() != Some(&first) || rows.last() != Some(&last) {
+            return Err(sqlx::Error::Protocol(
+                "Playlist changed. Try moving the track again.".into(),
+            ));
+        }
+        let mut files: Vec<_> = rows.iter().map(|&(_, id)| id).collect();
+        if from.0 < to.0 {
+            files.rotate_left(1);
+        } else {
+            files.rotate_right(1);
+        }
+        for ((ord, old), file) in rows.into_iter().zip(files) {
+            if old != file {
+                sqlx::query("UPDATE playlist_tracks SET file_id=? WHERE playlist_id=? AND ord=?")
+                    .bind(file)
+                    .bind(playlist)
+                    .bind(ord)
+                    .execute(&mut *tx)
+                    .await?;
+            }
+        }
+        tx.commit().await
+    }
+
     pub async fn remove_playlist_occurrences(
         &self,
         entries: &[(i64, i64, i64)],

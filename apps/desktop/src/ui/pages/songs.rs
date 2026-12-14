@@ -4,7 +4,7 @@ use crate::{
     services::AppServices,
     ui::{
         components::{
-            VisibilityViewport,
+            NowPlaying, VisibilityViewport,
             song_table::{CustomFieldsEditor, TableHeader, use_table_scroll, use_table_settings},
         },
         hooks::use_library,
@@ -219,7 +219,7 @@ impl Component for Songs {
         rect()
             .expanded()
             .content(Content::Flex)
-            .padding(20.0)
+            .padding((20.0, 20.0, NowPlaying::BOTTOM_INSET + 20.0, 20.0))
             .spacing(12.0)
             .child(
                 rect()
@@ -251,7 +251,7 @@ impl Component for Songs {
                     )
                     .child(
                         Input::new(search)
-                            .placeholder("Search songs, artists, albums…")
+                            .placeholder("Search songs, artists, albums, lyrics…")
                             .width(Size::px(260.0)),
                     ),
             )

@@ -163,6 +163,9 @@ impl FileWatcher {
                 .into_iter()
                 .filter(|path| seen.insert(path.clone()))
                 .filter_map(|path| {
+                    if super::saved_edits::matches(&path) {
+                        return None;
+                    }
                     let metadata = crate::library_files::metadata(&path).ok()?;
                     Some((
                         path.to_string_lossy().to_string(),
@@ -245,6 +248,7 @@ impl FileWatcher {
             .reconcile(path_updates, missing_ids.into_iter().collect());
         events::emit_changed(app_handle, &changed_ids)?;
         FileWatcher::handle_pending(app_handle).await?;
+        super::organize::organize(app_handle, Some(&changed_ids)).await?;
 
         Ok(())
     }

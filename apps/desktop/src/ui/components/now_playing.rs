@@ -16,6 +16,12 @@ use std::sync::Arc;
 
 #[derive(PartialEq)]
 pub struct NowPlaying;
+impl NowPlaying {
+    const HEIGHT: f32 = 60.0;
+    const BOTTOM: f32 = 16.0;
+    pub(crate) const BOTTOM_INSET: f32 = Self::HEIGHT + Self::BOTTOM;
+}
+
 impl Component for NowPlaying {
     fn render(&self) -> impl IntoElement {
         let colors = use_audexis_colors();
@@ -57,7 +63,7 @@ impl Component for NowPlaying {
         let mini_runtime = fullscreen_runtime.clone();
         let message = playback.error.read().clone().or(state.error.clone());
         rect()
-            .position(Position::new_absolute().bottom(16.0))
+            .position(Position::new_absolute().bottom(Self::BOTTOM))
             .layer(20)
             .width(Size::fill())
             .padding((0.0, 8.0, 0.0, 8.0))
@@ -65,7 +71,7 @@ impl Component for NowPlaying {
             .child(
                 rect()
                     .width(Size::fill())
-                    .height(Size::px(60.0))
+                    .height(Size::px(Self::HEIGHT))
                     .padding((0.0, 8.0))
                     .horizontal()
                     .content(Content::Flex)

@@ -37,20 +37,131 @@ pub async fn delete_missing_file(
     db: &Database,
     file_id: i64,
 ) -> Result<(), String> {
+    if delete_missing_files(reporter, db, &[file_id]).await? == 0 {
+        return Err("Missing file record was not found".into());
+    }
+    Ok(())
+}
+
+pub async fn delete_missing_files(
+    reporter: &LibraryFiles,
+    db: &Database,
+    ids: &[i64],
+) -> Result<usize, String> {
     let deleted = sqlx::query_scalar::<_, i64>(
-        "DELETE FROM files WHERE id = ?1 AND cloud_connection_id IS NULL AND missing_since IS NOT NULL RETURNING id",
+        "DELETE FROM files WHERE id IN (SELECT value FROM json_each(?))
+         AND cloud_connection_id IS NULL AND missing_since IS NOT NULL RETURNING id",
     )
-    .bind(file_id)
-    .fetch_optional(&db.pool)
+    .bind(serde_json::json!(ids).to_string())
+    .fetch_all(&db.pool)
     .await
     .map_err(|error| error.to_string())?;
-    let Some(file_id) = deleted else {
-        return Err("Missing file record was not found".into());
-    };
+    let count = deleted.len();
+    reporter.reconcile(HashMap::new(), deleted.clone());
+    reporter.publish_changed(deleted);
+    Ok(count)
+}
 
-    reporter.reconcile(HashMap::new(), vec![file_id]);
-    reporter.publish_changed(vec![file_id]);
-    Ok(())
+pub async fn locate_missing_files(
+    db: &Database,
+    ids: &[i64],
+    folder: PathBuf,
+) -> Result<Vec<(i64, PathBuf)>, String> {
+    let records: Vec<(i64, String, i64, Option<String>)> = sqlx::query_as(
+        "SELECT id,file_name,size,hash FROM files WHERE id IN (SELECT value FROM json_each(?))
+         AND cloud_connection_id IS NULL AND missing_since IS NOT NULL",
+    )
+    .bind(serde_json::json!(ids).to_string())
+    .fetch_all(&db.pool)
+    .await
+    .map_err(|e| e.to_string())?;
+    tokio::task::spawn_blocking(move || scan_folder(records, folder))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn scan_folder(
+    records: Vec<(i64, String, i64, Option<String>)>,
+    folder: PathBuf,
+) -> Result<Vec<(i64, PathBuf)>, String> {
+    let mut hashes = HashMap::<(i64, String), Vec<i64>>::new();
+    let mut names = HashMap::<String, Vec<(i64, i64)>>::new();
+    let mut sizes = HashSet::new();
+    for (id, name, size, hash) in records {
+        if let Some(hash) = hash.filter(|hash| hash.len() == 64 && size > 0) {
+            sizes.insert(size);
+            hashes.entry((size, hash)).or_default().push(id);
+        } else {
+            names
+                .entry(name.to_lowercase())
+                .or_default()
+                .push((id, size));
+        }
+    }
+    let mut candidates = HashMap::<i64, Vec<PathBuf>>::new();
+    let mut claimed = HashMap::<PathBuf, usize>::new();
+    for entry in walkdir::WalkDir::new(folder) {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) if error.depth() == 0 => return Err(error.to_string()),
+            Err(error) => {
+                tracing::warn!(%error, "Skipping unreadable entry in missing file scan");
+                continue;
+            }
+        };
+        if !entry.file_type().is_file() || !crate::file_watcher::is_audio_file(entry.path()) {
+            continue;
+        }
+        let size = match entry.metadata() {
+            Ok(metadata) => metadata.len() as i64,
+            Err(error) => {
+                tracing::warn!(path=%entry.path().display(), %error, "Skipping unreadable audio file");
+                continue;
+            }
+        };
+        let name = entry.file_name().to_string_lossy().to_lowercase();
+        let mut matches = Vec::new();
+        if sizes.contains(&size) {
+            match crate::file_watcher::sha256_file(entry.path()) {
+                Ok(hash) => {
+                    if let Some(ids) = hashes.get(&(size, hash)) {
+                        matches.extend_from_slice(ids);
+                    }
+                }
+                Err(error) => {
+                    tracing::warn!(path=%entry.path().display(),%error,"Could not check missing file");
+                    continue;
+                }
+            }
+        }
+        if let Some(records) = names.get(&name) {
+            matches.extend(
+                records
+                    .iter()
+                    .filter(|(_, expected)| *expected == 0 || *expected == size)
+                    .map(|(id, _)| *id),
+            );
+        }
+        if !matches.is_empty() {
+            claimed.insert(entry.path().to_owned(), matches.len());
+            for id in matches {
+                candidates
+                    .entry(id)
+                    .or_default()
+                    .push(entry.path().to_owned());
+            }
+        }
+    }
+    Ok(candidates
+        .into_iter()
+        .filter_map(|(id, mut paths)| {
+            if paths.len() != 1 {
+                return None;
+            }
+            let path = paths.pop()?;
+            (claimed.get(&path) == Some(&1)).then_some((id, path))
+        })
+        .collect())
 }
 
 pub async fn relink_missing_file(
@@ -70,17 +181,17 @@ pub async fn relink_missing_file(
         .map_err(|error| error.to_string())?
         .map_err(|error| format!("Could not read selected file: {error:?}"))?;
 
-    let existing_id = sqlx::query_scalar::<_, i64>("SELECT id FROM files WHERE path = ?1")
-        .bind(&path_string)
-        .fetch_optional(&db.pool)
-        .await
-        .map_err(|error| error.to_string())?;
-
     let mut tx = db
         .pool
         .begin_with("BEGIN IMMEDIATE")
         .await
         .map_err(|error| error.to_string())?;
+    let existing_id = sqlx::query_scalar::<_, i64>("SELECT id FROM files WHERE path = ?1")
+        .bind(&path_string)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|error| error.to_string())?;
+
     let is_missing = sqlx::query_scalar::<_, i64>(
         "SELECT COUNT(*) FROM files WHERE id = ?1 AND cloud_connection_id IS NULL AND missing_since IS NOT NULL",
     )

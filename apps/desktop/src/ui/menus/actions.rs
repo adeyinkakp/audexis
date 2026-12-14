@@ -99,9 +99,8 @@ pub(super) async fn dispatch(
             let worker_services = services.clone();
             runtime
                 .spawn(async move {
-                    let mut deleted = 0;
                     let mut failure = None;
-                    for id in &ids {
+                    for (deleted, id) in ids.iter().enumerate() {
                         if let Err(error) = worker_services
                             .db
                             .delete_library_song(
@@ -115,7 +114,6 @@ pub(super) async fn dispatch(
                                 Some(format!("Deleted {deleted} of {} songs. {error}", ids.len()));
                             break;
                         }
-                        deleted += 1;
                     }
                     worker_services.library_files.publish_changed(ids);
                     worker_services.sync_edits();

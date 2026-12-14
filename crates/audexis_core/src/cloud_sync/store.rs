@@ -1,6 +1,9 @@
 mod playlists;
 pub(crate) use playlists::reconcile_playlists;
 
+mod relink;
+pub(crate) use relink::relink_files;
+
 mod outbox;
 pub use outbox::*;
 

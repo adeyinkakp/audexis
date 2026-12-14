@@ -43,6 +43,21 @@ pub(super) async fn process(
                 }
                 return complete(context, &pending.operation_id).await;
             }
+            if let Some(active) = upload_id.as_ref() {
+                let linked: bool = sqlx::query_scalar(
+                    "SELECT EXISTS(SELECT 1 FROM file_cloud_links l JOIN cloud_tracks t
+                     ON t.connection_id=l.connection_id AND t.id=l.cloud_track_id
+                     WHERE l.connection_id=? AND l.file_id=? AND NOT (t.document ->> '$.deleted'))",
+                )
+                .bind(&context.connection_id)
+                .bind(*file_id)
+                .fetch_one(&context.db.pool)
+                .await?;
+                if linked {
+                    client.cancel_upload(active).await?;
+                    return complete(context, &pending.operation_id).await;
+                }
+            }
             progress.send_modify(|p| {
                 p.phase = super::super::SyncPhase::Processing;
                 p.file_name = Some(request.file_name.clone());

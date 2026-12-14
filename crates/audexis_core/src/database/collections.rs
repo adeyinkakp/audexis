@@ -1,5 +1,5 @@
+use super::search::{or_lyrics, prefix_terms, refresh_pending};
 use super::{Database, songs::SongRow};
-use crate::database::search::refresh_pending;
 use sqlx::{QueryBuilder, Sqlite, SqlitePool};
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize)]
@@ -148,11 +148,10 @@ impl Database {
         }
         if let Some(id) = filter.playlist {
             q = QueryBuilder::new(format!(
-                "SELECT songs.*,pt.ord AS playlist_ord FROM ({}) songs JOIN playlist_tracks pt ON pt.file_id=songs.id WHERE pt.playlist_id=",
+                "SELECT songs.*,pt.ord AS playlist_ord, p.smart_rules IS NULL AS manual_playlist FROM ({}) songs JOIN playlist_tracks pt ON pt.file_id=songs.id JOIN library_playlists p ON p.id=pt.playlist_id WHERE pt.playlist_id=",
                 super::songs::SONG_SOURCE
             ));
-            q.push_bind(id)
-                .push(" AND EXISTS(SELECT 1 FROM library_playlists p WHERE p.id=pt.playlist_id)");
+            q.push_bind(id);
         }
         if let Some(artist) = filter.artist {
             if artist.is_empty() {
@@ -166,10 +165,15 @@ impl Database {
                 .push_bind(album)
                 .push(" COLLATE NOCASE");
         }
+        if !filter.search.trim().is_empty() {
+            refresh_pending(&self.pool).await?;
+        }
         for term in filter.search.split_whitespace() {
-            q.push(" AND instr(lower(title || ' ' || artist || ' ' || album), lower(")
+            q.push(" AND (instr(lower(title || ' ' || artist || ' ' || album), lower(")
                 .push_bind(term.to_owned())
                 .push("))>0");
+            or_lyrics(&mut q, term);
+            q.push(")");
         }
         q.push(if filter.playlist.is_some() {
             " ORDER BY pt.ord"
@@ -198,14 +202,6 @@ impl Database {
         sqlx::query("INSERT INTO media_info(file_id,loved) VALUES (?,?) ON CONFLICT(file_id) DO UPDATE SET loved=excluded.loved").bind(id).bind(loved).execute(&self.pool).await?;
         Ok(())
     }
-}
-
-fn prefix_terms(value: &str) -> String {
-    value
-        .split_whitespace()
-        .map(|term| format!("\"{}\"*", term.replace('"', "\"\"")))
-        .collect::<Vec<_>>()
-        .join(" AND ")
 }
 
 impl Database {

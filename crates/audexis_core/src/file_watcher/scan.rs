@@ -114,6 +114,10 @@ impl FileWatcher {
         Self::handle_pending(context).await?;
         backfill::backfill(&context.db.pool, context).await?;
         context.files.publish_changed(Vec::new());
+        if context.organize.load(std::sync::atomic::Ordering::Acquire) {
+            let _guard = crate::metadata_editor::SAVE_LOCK.lock().await;
+            super::organize::organize(context, None).await?;
+        }
         Ok(())
     }
 }

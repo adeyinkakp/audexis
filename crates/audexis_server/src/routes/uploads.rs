@@ -14,6 +14,12 @@ pub async fn start_upload(
             .sha256
             .bytes()
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        || request.audio_sha256.as_ref().is_some_and(|h| {
+            h.len() != 64
+                || !h
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        })
         || request.file_name.is_empty()
         || request.file_name.len() > 512
     {
@@ -38,25 +44,27 @@ pub async fn start_upload(
         return upload_reply(&state, &account, &id).await.map(Json);
     }
     let existing: Option<(String, serde_json::Value)> = sqlx::query_as(
-        "SELECT id,document FROM cloud_tracks WHERE user_id=$1 AND object_hash=$2 AND NOT deleted",
+        "SELECT id,document FROM cloud_tracks WHERE user_id=$1 AND NOT deleted
+         AND ((object_hash=$2 AND (document->>'size')::bigint=$3) OR document->>'audio_sha256'=$4)
+         ORDER BY (object_hash=$2) DESC,id LIMIT 1",
     )
     .bind(&account.user_id)
     .bind(&request.sha256)
+    .bind(request.size)
+    .bind(&request.audio_sha256)
     .fetch_optional(&mut *tx)
     .await?;
     if let Some((id, document)) = existing {
         let track: Track = serde_json::from_value(document)?;
-        if track.size == request.size {
-            tx.commit().await?;
-            return Ok(Json(Upload {
-                id,
-                state: "ready".into(),
-                upload_url: None,
-                track: Some(track),
-                error: None,
-                error_status: None,
-            }));
-        }
+        tx.commit().await?;
+        return Ok(Json(Upload {
+            id,
+            state: "ready".into(),
+            upload_url: None,
+            track: Some(track),
+            error: None,
+            error_status: None,
+        }));
     }
     let (used,reserved,pending):(i64,i64,i64)=sqlx::query_as("SELECT (SELECT COALESCE(sum(o.size),0)::bigint FROM cloud_tracks t JOIN cloud_objects o ON o.sha256=t.object_hash WHERE t.user_id=$1 AND NOT t.deleted),(SELECT COALESCE(sum(size),0)::bigint FROM cloud_uploads WHERE user_id=$1 AND state IN ('created','uploaded','processing') AND expires_at>extract(epoch FROM now())::bigint),(SELECT count(*) FROM cloud_uploads WHERE user_id=$1 AND state IN ('created','uploaded','processing') AND expires_at>extract(epoch FROM now())::bigint)").bind(&account.user_id).fetch_one(&mut *tx).await?;
     if pending >= 3 {

@@ -1,3 +1,4 @@
+use super::super::queue_drag::{QueueEntryDrag, TrackDragRow, provide_track_drag};
 use super::*;
 use crate::ui::components::{
     media::{MediaTrack, SelectedTrack},
@@ -7,7 +8,7 @@ use crate::ui::components::{
 pub(super) struct QueuePanel;
 impl Component for QueuePanel {
     fn render(&self) -> impl IntoElement {
-        super::super::queue_drag::provide_queue_drag();
+        provide_track_drag::<QueueEntryDrag>();
         let playback = use_playback();
         let queue = playback.queue.read().clone();
         let length = queue.queue_ids.len();
@@ -129,7 +130,7 @@ impl Component for QueueRow {
         let remove = playback.clone();
         let play_id = self.queue_id.clone();
         let remove_id = self.queue_id.clone();
-        let dragging = use_drag::<super::super::queue_drag::QueueEntryDrag>();
+        let dragging = use_drag::<QueueEntryDrag>();
         let drag_title = title.clone();
         let drag_artist = artist.clone();
         let row = SelectableTrack::new(
@@ -228,8 +229,25 @@ impl Component for QueueRow {
                         )),
                 ),
         );
-        super::super::queue_drag::QueueDragRow {
-            queue_id: self.queue_id.clone(),
+        let playback = use_playback();
+        TrackDragRow {
+            item: QueueEntryDrag {
+                queue_id: self.queue_id.clone(),
+            },
+            on_move: EventHandler::new(
+                move |(source, target): (QueueEntryDrag, QueueEntryDrag)| {
+                    let queue = playback.queue.peek();
+                    let valid = queue.queue_ids.contains(&source.queue_id)
+                        && queue.queue_ids.contains(&target.queue_id);
+                    drop(queue);
+                    if valid {
+                        playback.send(PlayerCmd::ReorderQueueEntry {
+                            queue_id: source.queue_id,
+                            target_id: target.queue_id,
+                        });
+                    }
+                },
+            ),
             title: drag_title,
             artist: drag_artist,
             file_id: self.file_id,

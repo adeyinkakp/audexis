@@ -290,6 +290,7 @@ async fn refresh_saved(pool: &SqlitePool, saved: Option<i64>) -> Result<bool, sq
                 id: id.to_string(),
                 revision: 0,
                 sha256: String::new(),
+                audio_sha256: None,
                 size: 0,
                 file_name: row.get("file_name"),
                 added_at: row.get("added_at"),

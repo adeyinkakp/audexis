@@ -8,7 +8,11 @@ use crate::ui::routes::Route;
 use freya::router::{NavigationTarget, RouterContext};
 use std::{collections::BTreeMap, path::Path, time::Duration};
 
-async fn indexed_download(pool: &sqlx::SqlitePool, path: &Path) -> Result<i64, String> {
+async fn indexed_download(
+    pool: &sqlx::SqlitePool,
+    path: &Path,
+    watcher: Option<&audexis_core::file_watcher::FileWatcher>,
+) -> Result<i64, String> {
     let wait = async {
         loop {
             let row = sqlx::query_as::<_, (i64, String, String)>(
@@ -19,13 +23,19 @@ async fn indexed_download(pool: &sqlx::SqlitePool, path: &Path) -> Result<i64, S
             .fetch_optional(pool)
             .await
             .map_err(|error| error.to_string())?;
-            if let Some((id, status, metadata)) = row {
+            if let Some((id, ref status, ref metadata)) = row {
                 if metadata == "failed" {
                     return Err("Audexis could not read the track metadata.".into());
                 }
                 if status == "ok" {
                     return Ok(id);
                 }
+            }
+            if row.is_none()
+                && !path.exists()
+                && let Some(id) = watcher.and_then(|w| w.recently_organized(path))
+            {
+                return Ok(id);
             }
             tokio::time::sleep(Duration::from_millis(250)).await;
         }
@@ -204,7 +214,9 @@ impl Component for PluginPage {
                 saved.write().insert((root.clone(), id));
                 notice.set(Some(Ok(format!("Saved {name}. Opening album…"))));
                 let path = Path::new(&root).join(&name);
-                let indexed = rt.spawn(async move { indexed_download(&svc.db.pool, &path).await });
+                let indexed = rt.spawn(async move {
+                    indexed_download(&svc.db.pool, &path, svc.watcher.as_deref()).await
+                });
                 let target = indexed.await.map_err(|e| e.to_string()).and_then(|r| r);
                 downloading.set(None);
                 let opened = target.and_then(|file_id| {

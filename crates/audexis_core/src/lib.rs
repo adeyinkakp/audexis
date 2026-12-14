@@ -1,4 +1,5 @@
 pub mod artwork;
+pub mod audio_hash;
 pub mod cloud_sync;
 pub mod config;
 pub mod database;

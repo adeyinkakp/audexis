@@ -172,6 +172,9 @@ pub(super) fn save(
                 }
                 state.progress = format!("Saving {attempted} of {total} files… ({saved} saved)");
             }
+            if let Some(watcher) = &services.watcher {
+                watcher.metadata_saved(&changed);
+            }
             services.library_files.publish_changed(changed);
             services.sync_edits();
             if let Err(error) = task.await {

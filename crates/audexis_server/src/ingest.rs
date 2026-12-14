@@ -1,3 +1,4 @@
+mod audio_backfill;
 mod cleanup;
 use cleanup::*;
 
@@ -180,7 +181,14 @@ pub(crate) async fn process(
         let format = metadata
             .map(|m| m.tag_format.to_string())
             .unwrap_or_default();
-        Ok((hash, format, tags, artwork, duration_ms))
+        Ok((
+            hash,
+            audexis_core::audio_hash::audio_sha256(&path),
+            format,
+            tags,
+            artwork,
+            duration_ms,
+        ))
     })
     .await
     .map_err(|_| {
@@ -189,7 +197,7 @@ pub(crate) async fn process(
             "Could not inspect upload".into(),
         )
     })??;
-    let (hash, format, _embedded_tags, artwork, duration_ms) = inspected;
+    let (hash, audio_hash, format, _embedded_tags, artwork, duration_ms) = inspected;
     let metadata = request.metadata.clone();
     let fresh_audio = format!("audio/{}", uuid::Uuid::new_v4());
     let fresh_art = artwork
@@ -209,6 +217,25 @@ pub(crate) async fn process(
         .bind(lock)
         .execute(&mut *tx)
         .await?;
+    if let Some(audio_hash) = &audio_hash {
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))")
+            .bind(user)
+            .bind(audio_hash)
+            .execute(&mut *tx)
+            .await?;
+        let matched: Option<String> = sqlx::query_scalar("SELECT id FROM cloud_tracks WHERE user_id=$1 AND NOT deleted AND document->>'audio_sha256'=$2 ORDER BY id LIMIT 1")
+            .bind(user).bind(audio_hash).fetch_optional(&mut *tx).await?;
+        if let Some(track_id) = matched {
+            sqlx::query("UPDATE cloud_uploads SET state='ready',track_id=$2,error=NULL WHERE id=$1 AND state='processing'")
+                .bind(id).bind(track_id).execute(&mut *tx).await?;
+            sqlx::query("DELETE FROM cloud_object_writes WHERE object_key=ANY($1)")
+                .bind(&written_keys)
+                .execute(&mut *tx)
+                .await?;
+            tx.commit().await?;
+            return Ok(());
+        }
+    }
     let exists: Option<String> =
         sqlx::query_scalar("SELECT sha256 FROM cloud_objects WHERE sha256=$1 FOR UPDATE")
             .bind(&hash)
@@ -255,6 +282,7 @@ pub(crate) async fn process(
             id: uuid::Uuid::new_v4().to_string(),
             revision: 0,
             sha256: hash.clone(),
+            audio_sha256: audio_hash.clone(),
             size,
             file_name: request.file_name,
             added_at: {
@@ -290,6 +318,7 @@ pub(crate) async fn process(
         .await?;
         track.revision += 1;
         track.deleted = false;
+        track.audio_sha256 = audio_hash.clone();
         track.metadata = metadata;
         track.format = format;
         track.duration_ms = duration;

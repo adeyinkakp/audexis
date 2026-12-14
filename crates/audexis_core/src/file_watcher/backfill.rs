@@ -6,12 +6,19 @@ use std::path::PathBuf;
 use std::time::UNIX_EPOCH;
 use tokio::task as async_runtime;
 
-type BackfillRow = (i64, String, Option<String>, Option<i64>, Option<String>);
+type BackfillRow = (
+    i64,
+    String,
+    Option<String>,
+    Option<i64>,
+    Option<String>,
+    Option<String>,
+);
 
 pub(super) async fn backfill(pool: &SqlitePool, app: &WatcherContext) -> Result<(), DatabaseError> {
     let total = sqlx::query_scalar::<_, i64>(
         "SELECT COUNT(*) FROM files WHERE cloud_connection_id IS NULL AND missing_since IS NULL AND
-         (duration_ms IS NULL OR duration_ms <= 0 OR format IS NULL OR format = '' OR last_validated = 0 OR size = 0 OR modified_at = 0 OR hash IS NULL OR hash = '')",
+         (duration_ms IS NULL OR duration_ms <= 0 OR format IS NULL OR format = '' OR last_validated = 0 OR size = 0 OR modified_at = 0 OR hash IS NULL OR hash = '' OR audio_sha256 IS NULL)",
     )
     .fetch_one(pool)
     .await
@@ -26,9 +33,9 @@ pub(super) async fn backfill(pool: &SqlitePool, app: &WatcherContext) -> Result<
     let mut cursor: i64 = 0;
     loop {
         let rows: Vec<BackfillRow> = sqlx::query_as(
-            "SELECT id, path, format, duration_ms, hash FROM files WHERE id > ?1 AND cloud_connection_id IS NULL AND missing_since IS NULL AND
+            "SELECT id, path, format, duration_ms, hash, audio_sha256 FROM files WHERE id > ?1 AND cloud_connection_id IS NULL AND missing_since IS NULL AND
              (duration_ms IS NULL OR duration_ms <= 0 OR format IS NULL OR format = ''
-              OR last_validated = 0 OR size = 0 OR modified_at = 0 OR hash IS NULL OR hash = '')
+              OR last_validated = 0 OR size = 0 OR modified_at = 0 OR hash IS NULL OR hash = '' OR audio_sha256 IS NULL)
              ORDER BY id LIMIT 50",
         )
         .bind(cursor)
@@ -39,7 +46,7 @@ pub(super) async fn backfill(pool: &SqlitePool, app: &WatcherContext) -> Result<
             break;
         }
         cursor = rows.last().unwrap().0;
-        for (id, path, format, duration, hash) in rows {
+        for (id, path, format, duration, hash, audio_hash) in rows {
             let value = async_runtime::spawn_blocking(move || {
                 let path = PathBuf::from(path);
                 let stat = crate::library_files::metadata(&path).ok()?;
@@ -60,22 +67,29 @@ pub(super) async fn backfill(pool: &SqlitePool, app: &WatcherContext) -> Result<
                     .duration_since(UNIX_EPOCH)
                     .ok()?
                     .as_secs() as i64;
-                Some((duration, format, stat.len() as i64, modified, hash))
+                Some((
+                    duration,
+                    format,
+                    stat.len() as i64,
+                    modified,
+                    hash,
+                    audio_hash.or_else(|| crate::audio_hash::audio_sha256(&path)),
+                ))
             })
             .await
             .map_err(DatabaseError::Join)?;
             processed += 1;
-            if let Some((duration, format, size, modified, hash)) = value {
+            if let Some((duration, format, size, modified, hash, audio_hash)) = value {
                 sqlx::query(
                 "UPDATE files SET
                  duration_ms = CASE WHEN duration_ms IS NULL OR duration_ms <= 0 THEN ?1 ELSE duration_ms END,
                  format = COALESCE(NULLIF(format, ''), ?2),
                  size = CASE WHEN size = 0 THEN ?3 ELSE size END,
                  modified_at = CASE WHEN modified_at = 0 THEN ?4 ELSE modified_at END,
-                 hash = ?6,
+                 hash = ?6, audio_sha256 = ?7,
                  last_validated = CASE WHEN last_validated = 0 AND ?1 IS NOT NULL THEN unixepoch() ELSE last_validated END
                  WHERE id = ?5",
-            ).bind(duration).bind(format).bind(size).bind(modified).bind(id).bind(hash)
+            ).bind(duration).bind(format).bind(size).bind(modified).bind(id).bind(hash).bind(audio_hash)
                 .execute(pool).await.map_err(DatabaseError::Sqlx)?;
                 super::events::emit_changed(app, &[id])?;
             }

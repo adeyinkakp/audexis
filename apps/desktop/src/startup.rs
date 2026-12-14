@@ -11,6 +11,8 @@ pub async fn initialize() -> Result<Arc<AppServices>, Box<dyn std::error::Error>
     let dirs = ProjectDirs::from("com", "kp", "audexis")
         .ok_or_else(|| io::Error::other("Cannot locate app directories"))?;
 
+    crate::logging::init(dirs.data_local_dir().join("logs"));
+    tracing::info!("Audexis {} started", env!("CARGO_PKG_VERSION"));
     let database_path = dirs.data_local_dir().join("audexis_main.db");
     let user_config_path = dirs.data_local_dir().join("user_config.json");
     let mut user_config = UserConfig::load_config(&user_config_path);
@@ -94,8 +96,12 @@ pub async fn initialize() -> Result<Arc<AppServices>, Box<dyn std::error::Error>
     audexis_core::library_files::init(&library_files);
 
     let (watcher, watcher_error) =
-        match audexis_core::file_watcher::FileWatcher::start(db.clone(), library_files.clone())
-            .await
+        match audexis_core::file_watcher::FileWatcher::start_with_organization(
+            db.clone(),
+            library_files.clone(),
+            user_config.auto_organize,
+        )
+        .await
         {
             Ok(watcher) => (Some(Arc::new(watcher)), None),
             Err(error) => {
