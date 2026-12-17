@@ -23,6 +23,12 @@ frontend:
     cd apps/www && AUDEXIS_DEV_AUTH_ORIGINS="{{ auth_origin }},${AUDEXIS_DEV_AUTH_ORIGINS:-}" pnpm dev
 
 # Build the release executable.
+[linux]
+build:
+    bash .github/scripts/package-linux.sh
+
+[macos]
+[windows]
 build:
     cargo packager --release --config apps/desktop/Packager.json
 # Check every Rust crate.

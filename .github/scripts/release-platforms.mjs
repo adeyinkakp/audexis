@@ -4,6 +4,14 @@ export const linuxTargets = [
 ];
 
 export function releaseAssets(files) {
+  for (const arch of ["x64", "arm64"]) {
+    for (const format of ["deb", "rpm", "tar.gz"]) {
+      const file = `audexis-${arch}.${format}`;
+      if (!files.includes(file) || !files.includes(`${file}.sig`)) {
+        throw new Error(`Missing Linux package or signature for ${file}`);
+      }
+    }
+  }
   return [
     [
       /\.app\.tar\.gz$/,
@@ -11,8 +19,6 @@ export function releaseAssets(files) {
       "app",
     ],
     [/\.exe$/, ["windows-x86_64"], "nsis"],
-    [/(?:_|-)(?:x86_64|amd64)\.AppImage$/, ["linux-x86_64"], "appimage"],
-    [/(?:_|-)(?:aarch64|arm64)\.AppImage$/, ["linux-aarch64"], "appimage"],
   ].map(([pattern, names, format]) => {
     const matches = files.filter((name) => pattern.test(name));
     if (matches.length !== 1) {

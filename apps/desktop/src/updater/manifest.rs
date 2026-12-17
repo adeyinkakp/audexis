@@ -1,3 +1,4 @@
+use super::{Phase, Status};
 use cargo_packager_updater::{Config, RemoteRelease, Update};
 use serde_json::Value;
 use std::{io, path::PathBuf, time::Duration};
@@ -7,7 +8,7 @@ const ENDPOINT: &str = "https://github.com/adeyinkakp/audexis/releases/latest/do
 const NORMALIZED_ENDPOINT: &str =
     "https://github.com/adeyinkakp/audexis/releases/latest/download/updater.json";
 
-pub(super) async fn check() -> Result<Option<Update>, Error> {
+pub(super) async fn check() -> Result<Status, Error> {
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(30))
         .user_agent(concat!("Audexis/", env!("CARGO_PKG_VERSION")))
@@ -20,7 +21,7 @@ pub(super) async fn check() -> Result<Option<Update>, Error> {
     };
     let response = response.error_for_status()?;
     if response.status() == reqwest::StatusCode::NO_CONTENT {
-        return Ok(None);
+        return Ok(Status::default());
     }
     let manifest: Value = response.json().await?;
     let current: cargo_packager_updater::semver::Version = env!("CARGO_PKG_VERSION").parse()?;
@@ -31,7 +32,13 @@ pub(super) async fn check() -> Result<Option<Update>, Error> {
         .trim_start_matches('v')
         .parse::<cargo_packager_updater::semver::Version>()?;
     if version <= current {
-        return Ok(None);
+        return Ok(Status::default());
+    }
+    if cfg!(target_os = "linux") {
+        return Ok(Status {
+            phase: Phase::Manual(version.to_string()),
+            update: None,
+        });
     }
     let target = cargo_packager_updater::target()
         .ok_or_else(|| io::Error::other("Unsupported update platform"))?;
@@ -39,7 +46,7 @@ pub(super) async fn check() -> Result<Option<Update>, Error> {
     let download_url = release.download_url(&target)?.clone();
     let signature = release.signature(&target)?.clone();
     let format = release.format(&target)?;
-    Ok(Some(Update {
+    let update = Update {
         config: Config {
             endpoints: vec![ENDPOINT.parse()?],
             pubkey: include_str!("../../updater.pub").trim().into(),
@@ -56,7 +63,11 @@ pub(super) async fn check() -> Result<Option<Update>, Error> {
         format,
         headers: Default::default(),
         timeout: Some(Duration::from_secs(10 * 60)),
-    }))
+    };
+    Ok(Status {
+        phase: Phase::Ready,
+        update: Some(std::sync::Arc::new(update)),
+    })
 }
 
 fn parse(mut manifest: Value, target: &str) -> Result<RemoteRelease, Error> {
@@ -88,8 +99,6 @@ fn add_format(platform: &mut Value) -> Result<(), Error> {
     let path = url.path().to_ascii_lowercase();
     let format = if path.ends_with(".app.tar.gz") {
         "app"
-    } else if path.ends_with(".appimage") {
-        "appimage"
     } else if path.ends_with(".exe") {
         "nsis"
     } else if path.ends_with(".msi") {
@@ -109,11 +118,6 @@ fn add_format(platform: &mut Value) -> Result<(), Error> {
 
 fn extract_path() -> io::Result<PathBuf> {
     let executable = std::env::current_exe()?;
-    if cfg!(target_os = "linux") {
-        return Ok(std::env::var_os("APPIMAGE")
-            .map(PathBuf::from)
-            .unwrap_or(executable));
-    }
     if cfg!(target_os = "macos")
         && let Some(bundle) = executable
             .ancestors()

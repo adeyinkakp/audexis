@@ -13,6 +13,7 @@ pub enum Phase {
     Idle,
     Checking,
     Ready,
+    Manual(String),
     Downloading,
     Installed,
     Error(String),
@@ -78,14 +79,7 @@ impl Updates {
         });
         let result = manifest::check().await;
         let status = match result {
-            Ok(Some(mut update)) => {
-                update.timeout = Some(Duration::from_secs(10 * 60));
-                Status {
-                    update: Some(Arc::new(update)),
-                    phase: Phase::Ready,
-                }
-            }
-            Ok(None) => Status::default(),
+            Ok(status) => status,
             Err(error) => Status {
                 phase: Phase::Error(error.to_string()),
                 ..Default::default()
@@ -107,10 +101,7 @@ impl Updates {
         let result = tokio::task::spawn_blocking(
             move || -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                 if !can_install() {
-                    return Err(std::io::Error::other(
-                        "Launch the packaged Audexis.app or AppImage to install updates.",
-                    )
-                    .into());
+                    return Err(std::io::Error::other("In app updater reqs mac or windows").into());
                 }
                 task_update.download_and_install()?;
                 restart()?;
@@ -132,9 +123,6 @@ impl Updates {
 }
 
 fn can_install() -> bool {
-    if cfg!(target_os = "linux") {
-        return std::env::var_os("APPIMAGE").is_some();
-    }
     if cfg!(target_os = "macos") {
         return std::env::current_exe().ok().is_some_and(|path| {
             path.components()
@@ -145,17 +133,6 @@ fn can_install() -> bool {
 }
 
 fn restart() -> std::io::Result<()> {
-    let executable = if cfg!(target_os = "linux") {
-        std::env::var_os("APPIMAGE")
-            .map(std::path::PathBuf::from)
-            .map(Ok)
-            .unwrap_or_else(std::env::current_exe)?
-    } else {
-        std::env::current_exe()?
-    };
-    std::process::Command::new(executable)
-        .env_remove("APPIMAGE")
-        .env_remove("APPDIR")
-        .spawn()?;
+    std::process::Command::new(std::env::current_exe()?).spawn()?;
     Ok(())
 }

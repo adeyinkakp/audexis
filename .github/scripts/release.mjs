@@ -65,14 +65,13 @@ if (process.argv[2] === "configure") {
       "AZURE_CERTIFICATE_PROFILE_NAME",
     );
     config.formats = ["nsis"];
-  } else if (linuxTargets.includes(target)) {
-    config.formats = ["deb", "appimage"];
-  } else {
+  } else if (!linuxTargets.includes(target)) {
     throw new Error(`Unsupported release target: ${target}`);
   }
   const missing = required.filter((name) => !process.env[name]);
   if (missing.length)
     throw new Error(`Missing release credentials: ${missing.join(", ")}`);
+  if (linuxTargets.includes(target)) process.exit(0);
   const desktop = join(root, "apps/desktop");
   config.icons = config.icons.map((icon) => resolve(desktop, icon));
   if (config.nsis?.installerIcon)

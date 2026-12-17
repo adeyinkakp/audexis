@@ -4,6 +4,45 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish = false
+description = "Desktop music player and library manager"
+homepage = "https://audexis.app"
+
+[package.metadata.deb]
+maintainer = "Audexis <support@audexis.app>"
+copyright = "2025, Kp"
+license-file = ["../../LICENSE", "4"]
+section = "sound"
+depends = "$auto, libasound2t64 | libasound2, libdbus-1-3, libfontconfig1, libxkbcommon0, libx11-6, libxcb1, libxi6, libxcursor1, libxrandr2, libgl1, libegl1, libwayland-client0, libwayland-cursor0, libwayland-egl1, xdg-utils"
+assets = [
+    ["target/release/audexis", "usr/bin/audexis", "755"],
+    ["linux/audexis.desktop", "usr/share/applications/audexis.desktop", "644"],
+    ["../../icons/audexis-iOS-Default-256@1x.png", "usr/share/icons/hicolor/256x256/apps/audexis.png", "644"],
+]
+
+[package.metadata.generate-rpm]
+assets = [
+    { source = "target/release/audexis", dest = "/usr/bin/audexis", mode = "755" },
+    { source = "apps/desktop/linux/audexis.desktop", dest = "/usr/share/applications/audexis.desktop", mode = "644" },
+    { source = "icons/audexis-iOS-Default-256@1x.png", dest = "/usr/share/icons/hicolor/256x256/apps/audexis.png", mode = "644" },
+    { source = "LICENSE", dest = "/usr/share/licenses/audexis/LICENSE", mode = "644" },
+]
+
+[package.metadata.generate-rpm.requires]
+alsa-lib = "*"
+dbus-libs = "*"
+fontconfig = "*"
+libxkbcommon = "*"
+libX11 = "*"
+libxcb = "*"
+libXi = "*"
+libXcursor = "*"
+libXrandr = "*"
+libglvnd-glx = "*"
+libglvnd-egl = "*"
+libwayland-client = "*"
+libwayland-cursor = "*"
+libwayland-egl = "*"
+xdg-utils = "*"
 
 [features]
 default = []

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Audexis
+Comment=Play and organize your music library
+Exec=audexis
+Icon=audexis
+Terminal=false
+Categories=AudioVideo;Audio;Player;Music;

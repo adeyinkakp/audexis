@@ -98,21 +98,15 @@ jobs:
           - os: windows-latest
             format: nsis
           - os: ubuntu-24.04
-            format: deb,appimage
+            target: x86_64-unknown-linux-gnu
           - os: ubuntu-24.04-arm
-            format: deb,appimage
+            target: aarch64-unknown-linux-gnu
     defaults:
       run:
         shell: bash
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
-
-      - name: Install Linux build dependencies
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y clang cmake pkg-config libasound2-dev libdbus-1-dev libfontconfig1-dev libxkbcommon-dev libx11-dev libxi-dev libxcursor-dev libxrandr-dev libgl1-mesa-dev libwayland-dev patchelf squashfs-tools file
 
       - name: Install macOS CMake
         if: runner.os == 'macOS'
@@ -133,10 +127,20 @@ jobs:
         with:
           workspaces: ". -> target"
 
+      - name: Install Linux build and packaging tools
+        if: runner.os == 'Linux'
+        run: bash .github/scripts/install-linux-packaging.sh
+
+      - name: Build and verify native Linux packages
+        if: runner.os == 'Linux'
+        run: bash .github/scripts/package-linux.sh "${{ matrix.target }}"
+
       - name: Build release executable
+        if: runner.os != 'Linux'
         run: cargo build --package audexis --release --locked
 
       - name: Install cargo-packager
+        if: runner.os != 'Linux'
         run: cargo install cargo-packager --version 0.11.8 --locked
 
       - uses: actions/setup-node@v7
@@ -144,8 +148,7 @@ jobs:
           node-version: 24
 
       - name: Build native package
-        env:
-          APPIMAGE_EXTRACT_AND_RUN: '1'
+        if: runner.os != 'Linux'
         run: cargo packager --config apps/desktop/Packager.json --formats "${{ matrix.format }}"
 
       - name: Archive macOS app
@@ -160,7 +163,7 @@ jobs:
             target/packages/*.tar.gz
             target/packages/*.exe
             target/packages/*.deb
-            target/packages/*.AppImage
+            target/packages/*.rpm
           if-no-files-found: error
           retention-days: 7
 

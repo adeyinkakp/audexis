@@ -18,7 +18,7 @@ pub fn use_update_checks(services: Arc<AppServices>, runtime: Handle) {
             loop {
                 let phase = updates.borrow_and_update().phase.clone();
                 match phase {
-                    Phase::Ready => open(services.clone(), runtime.clone()),
+                    Phase::Ready | Phase::Manual(_) => open(services.clone(), runtime.clone()),
                     Phase::Installed => {
                         drop(Platform::get().post_callback(|context| context.exit()));
                         break;
@@ -130,6 +130,9 @@ impl Component for UpdatePanel {
         let message = match &status.phase {
             Phase::Idle => format!("Audexis {} is up to date.", env!("CARGO_PKG_VERSION")),
             Phase::Checking => "Checking for updates…".into(),
+            Phase::Manual(version) => format!(
+                "Audexis {version} is available. Download the Linux package for your architecture and install it using the same format as your current copy."
+            ),
             Phase::Ready => {
                 "A new version is available. Audexis will restart after installing it.".into()
             }
@@ -173,6 +176,21 @@ impl Component for UpdatePanel {
                                 Platform::get().close_window(Platform::window_id());
                             }),
                     )
+                    .maybe_child(matches!(status.phase, Phase::Manual(_)).then(|| {
+                        Button::new()
+                            .filled()
+                            .child("View downloads")
+                            .on_press(move |_| {
+                                if let Err(error) =
+                                    open::that_detached("https://www.audexis.app/download")
+                                {
+                                    updater::updates().status.send_replace(Status {
+                                        phase: Phase::Error(error.to_string()),
+                                        update: None,
+                                    });
+                                }
+                            })
+                    }))
                     .maybe_child(update.is_some().then(|| {
                         Button::new()
                             .filled()
