@@ -7,7 +7,7 @@ auth_origin := "http://localhost:4321"
 cloud_api_url := "http://localhost:3000"
 default:
     @just --list
-# regen plugin registry
+# regen plugin registry.
 registry:
     node .github/scripts/plugin_registry.js
 
