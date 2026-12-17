@@ -109,18 +109,8 @@ pub async fn initialize() -> Result<Arc<AppServices>, Box<dyn std::error::Error>
                 (None, Some(error.to_string()))
             }
         };
-    let plugin_dir = if cfg!(debug_assertions) {
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins")
-    } else {
-        dirs.data_local_dir().join("plugins")
-    };
-    let plugins = crate::services::plugins::load_plugins(&plugin_dir).unwrap_or_else(|error| {
-        eprintln!(
-            "Could not read plugins from {}: {error}",
-            plugin_dir.display()
-        );
-        Vec::new()
-    });
+    let plugins =
+        crate::services::plugins::store::Manager::new(dirs.data_local_dir().join("plugins"));
     let services = Arc::new(AppServices {
         plugins,
         watcher,
@@ -144,6 +134,7 @@ pub async fn initialize() -> Result<Arc<AppServices>, Box<dyn std::error::Error>
         config_updates: tokio::sync::broadcast::channel(16).0,
         user_config: Mutex::new(user_config),
     });
+    services.start_plugin_events();
     services.start_equalizer_persistence();
     services.install_library_playback();
     services.start_cloud_sync();

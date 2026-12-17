@@ -47,13 +47,14 @@ pub(crate) fn open(
             playlist,
             router.is_some(),
         );
+        let plugins = services.plugins.active();
         if matches!(tracks(&target).as_slice(), [(id, _)] if *id > 0)
-            && services.plugins.iter().any(|p| p.label.is_some())
+            && plugins.iter().any(|p| p.label.is_some())
         {
             items.push(Entry::separator());
-            for (index, plugin) in services.plugins.iter().enumerate() {
+            for plugin in &plugins {
                 if let Some(label) = &plugin.label {
-                    items.push(Entry::item(label, Action::Plugin(index), true));
+                    items.push(Entry::item(label, Action::Plugin(plugin.key), true));
                 }
             }
         }

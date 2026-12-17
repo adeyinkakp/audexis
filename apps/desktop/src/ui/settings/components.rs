@@ -8,6 +8,7 @@ pub enum Section {
     Keyboard,
     Updates,
     MediaTools,
+    Plugins,
 
     Library,
     Cloud,
@@ -26,75 +27,86 @@ impl Component for Navigation {
     fn render(&self) -> impl IntoElement {
         let colors = self.colors.clone();
         let section = self.section;
-        rect()
+        ScrollView::new()
             .width(Size::px(180.0))
             .height(Size::fill())
-            .padding(16.0)
-            .spacing(8.0)
-            .background(colors.surface_subtle)
-            .child(NavigationItem {
-                label: "Appearance",
-                icon: icons::lucide::palette(),
-                item: Section::Appearance,
-                section,
-                colors: colors.clone(),
-            })
-            .child(NavigationItem {
-                label: "Keyboard",
-                item: Section::Keyboard,
-                icon: icons::lucide::keyboard(),
-                section,
-                colors: colors.clone(),
-            })
-            .child(NavigationItem {
-                label: "Library",
-                item: Section::Library,
-                icon: icons::lucide::folder(),
-                section,
-                colors: colors.clone(),
-            })
-            .child(NavigationItem {
-                label: "Updates",
-                icon: icons::lucide::download(),
-                item: Section::Updates,
-                section,
-                colors: colors.clone(),
-            })
-            .child(NavigationItem {
-                label: "Media tools",
-                item: Section::MediaTools,
-                icon: icons::lucide::download(),
-                section,
-                colors: colors.clone(),
-            })
-            .child(NavigationItem {
-                label: "Cloud",
-                item: Section::Cloud,
-                icon: icons::lucide::cloud(),
-                section,
-                colors: colors.clone(),
-            })
-            .child(NavigationItem {
-                label: "Metadata",
-                icon: icons::lucide::settings_2(),
-                item: Section::Metadata,
-                section,
-                colors: colors.clone(),
-            })
-            .child(NavigationItem {
-                label: "Custom Fields",
-                item: Section::CustomFields,
-                icon: icons::lucide::settings_2(),
-                section,
-                colors: colors.clone(),
-            })
-            .child(NavigationItem {
-                label: "Logs",
-                icon: icons::lucide::file_warning(),
-                item: Section::Logs,
-                section,
-                colors,
-            })
+            .child(
+                rect()
+                    .width(Size::fill())
+                    .padding(16.0)
+                    .spacing(8.0)
+                    .background(colors.surface_subtle)
+                    .child(NavigationItem {
+                        label: "Appearance",
+                        icon: icons::lucide::palette(),
+                        item: Section::Appearance,
+                        section,
+                        colors: colors.clone(),
+                    })
+                    .child(NavigationItem {
+                        label: "Keyboard",
+                        item: Section::Keyboard,
+                        icon: icons::lucide::keyboard(),
+                        section,
+                        colors: colors.clone(),
+                    })
+                    .child(NavigationItem {
+                        label: "Library",
+                        item: Section::Library,
+                        icon: icons::lucide::folder(),
+                        section,
+                        colors: colors.clone(),
+                    })
+                    .child(NavigationItem {
+                        label: "Updates",
+                        icon: icons::lucide::download(),
+                        item: Section::Updates,
+                        section,
+                        colors: colors.clone(),
+                    })
+                    .child(NavigationItem {
+                        label: "Media tools",
+                        item: Section::MediaTools,
+                        icon: icons::lucide::download(),
+                        section,
+                        colors: colors.clone(),
+                    })
+                    .child(NavigationItem {
+                        label: "Plugins",
+                        item: Section::Plugins,
+                        icon: icons::lucide::puzzle(),
+                        section,
+                        colors: colors.clone(),
+                    })
+                    .child(NavigationItem {
+                        label: "Cloud",
+                        item: Section::Cloud,
+                        icon: icons::lucide::cloud(),
+                        section,
+                        colors: colors.clone(),
+                    })
+                    .child(NavigationItem {
+                        label: "Metadata",
+                        icon: icons::lucide::settings_2(),
+                        item: Section::Metadata,
+                        section,
+                        colors: colors.clone(),
+                    })
+                    .child(NavigationItem {
+                        label: "Custom Fields",
+                        item: Section::CustomFields,
+                        icon: icons::lucide::settings_2(),
+                        section,
+                        colors: colors.clone(),
+                    })
+                    .child(NavigationItem {
+                        label: "Logs",
+                        icon: icons::lucide::file_warning(),
+                        item: Section::Logs,
+                        section,
+                        colors,
+                    }),
+            )
     }
 }
 

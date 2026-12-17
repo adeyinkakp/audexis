@@ -52,12 +52,26 @@ impl Component for Search {
     fn render(&self) -> impl IntoElement {
         let services = use_consume::<Arc<AppServices>>();
         let mut selected = use_state(|| None::<usize>);
-        let active = *selected.read();
+        let changes = services.plugins.subscribe();
+        let mut revision = use_state(|| 0u64);
+        use_future(move || {
+            let mut changes = changes.clone();
+            async move {
+                while changes.changed().await.is_ok() {
+                    revision.set(*changes.borrow_and_update());
+                }
+            }
+        });
+        let _ = revision.read();
+        let plugins = services.plugins.active();
+        let active = selected
+            .read()
+            .filter(|key| plugins.iter().any(|p| p.key == *key));
         let library = || LibraryPage {
             kind: Kind::Search,
             initial: None,
         };
-        if services.plugins.iter().all(|p| p.search_label.is_none()) {
+        if plugins.iter().all(|p| p.search_label.is_none()) {
             return library().into_element();
         }
         let mut tabs = rect().horizontal().spacing(8.).padding((8., 28.)).child(
@@ -65,7 +79,8 @@ impl Component for Search {
                 .child("Search the library")
                 .on_press(move |_| selected.set(None)),
         );
-        for (index, plugin) in services.plugins.iter().enumerate() {
+        for plugin in &plugins {
+            let index = plugin.key;
             if let Some(label) = &plugin.search_label {
                 tabs = tabs.child(
                     tab(active == Some(index))
@@ -103,20 +118,20 @@ impl Component for PluginPage {
         let services = use_consume::<Arc<AppServices>>();
         let runtime = use_consume::<tokio::runtime::Handle>();
         let index = self.index;
-        let layout = services.plugins[index]
-            .layout
-            .as_ref()
-            .expect("Registered page layout");
+        let Ok(plugin) = services.plugins.get(index) else {
+            return label().text("Plugin unavailable").into_element();
+        };
+        let layout = plugin.layout.as_ref().expect("Registered page layout");
         let inputs = use_hook(|| {
             let mut names = Vec::new();
             layout.inputs(&mut names);
             names
                 .into_iter()
-                .map(|name| (name, State::create(String::new())))
+                .map(|(name, value)| (name, State::create(value)))
                 .collect::<BTreeMap<_, _>>()
         });
         let colors = use_audexis_colors();
-        let plugin = &services.plugins[index];
+
         let downloads = plugin.song_downloads;
         let mut provider = use_state(|| {
             plugin
@@ -196,7 +211,9 @@ impl Component for PluginPage {
             let folder = root.clone();
             let worker = svc.clone();
             let job = rt.spawn(async move {
-                worker.plugins[index]
+                worker
+                    .plugins
+                    .get(index)?
                     .download_result(&worker, track, folder)
                     .await
             });
@@ -251,7 +268,9 @@ impl Component for PluginPage {
             results.set(None);
             let services = host.clone();
             let job = runtime.spawn(async move {
-                services.plugins[index]
+                services
+                    .plugins
+                    .get(index)?
                     .search(&services, PageEvent { action, values })
                     .await
             });
@@ -278,12 +297,7 @@ impl Component for PluginPage {
         if downloads {
             header = header.child(
                 label()
-                    .text(
-                        services.plugins[index]
-                            .search_label
-                            .clone()
-                            .unwrap_or_default(),
-                    )
+                    .text(plugin.search_label.clone().unwrap_or_default())
                     .font_size(26.)
                     .font_weight(FontWeight::BOLD),
             );
@@ -410,6 +424,7 @@ impl Component for PluginPage {
                             .map(|e| label().text(e.clone()).color(colors.destructive)),
                     ),
             )
+            .into_element()
     }
 }
 
@@ -436,10 +451,17 @@ struct PageView<'a> {
 impl PageView<'_> {
     fn render(&self, node: &PageNode) -> Element {
         match node {
-            PageNode::Row { children } | PageNode::Column { children } => {
+            PageNode::Row { children }
+            | PageNode::Column { children }
+            | PageNode::Card { children } => {
                 let group = rect().width(Size::fill()).spacing(10.);
                 let group = if matches!(node, PageNode::Row { .. }) {
                     group.horizontal()
+                } else if matches!(node, PageNode::Card { .. }) {
+                    group
+                        .background(self.colors.surface_subtle)
+                        .corner_radius(12.)
+                        .padding(16.)
                 } else {
                     group
                 };
@@ -447,11 +469,54 @@ impl PageView<'_> {
                     .children(children.iter().map(|child| self.render(child)))
                     .into_element()
             }
+            PageNode::Progress { value } => {
+                ProgressBar::new(*value).width(Size::fill()).into_element()
+            }
+            PageNode::Image { data, size } => ImageViewer::new(Bytes::from(data.clone()))
+                .width(Size::px(*size as f32))
+                .height(Size::px(*size as f32))
+                .aspect_ratio(AspectRatio::Max)
+                .into_element(),
+            PageNode::Dropdown { name, options, .. } => {
+                let mut input = self.inputs[name];
+                let selected = input.read().clone();
+                Select::new()
+                    .selected_item(selected.clone())
+                    .children(options.iter().map(|option| {
+                        let value = option.clone();
+                        MenuItem::new()
+                            .selected(*option == selected)
+                            .child(value.clone())
+                            .on_press(move |_| input.set(value.clone()))
+                            .into_element()
+                    }))
+                    .into_element()
+            }
+            PageNode::Toggle {
+                name,
+                label: caption,
+                ..
+            } => {
+                let mut input = self.inputs[name];
+                let checked = *input.read() == "true";
+                Button::new()
+                    .flat()
+                    .child(
+                        rect()
+                            .horizontal()
+                            .spacing(8.)
+                            .child(Checkbox::new().selected(checked))
+                            .child(label().text(caption.clone())),
+                    )
+                    .on_press(move |_| input.set((!checked).to_string()))
+                    .into_element()
+            }
             PageNode::Text { text } => label().text(text.clone()).into_element(),
             PageNode::Input {
                 name,
                 placeholder,
                 submit,
+                ..
             } => {
                 let mut input = Input::new(self.inputs[name])
                     .placeholder(placeholder.clone())

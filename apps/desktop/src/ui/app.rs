@@ -21,6 +21,29 @@ impl App for AudexisApp {
         use_app_theme(self.services.clone());
         super::windows::updates::use_update_checks(self.services.clone(), self.runtime.clone());
         super::hooks::use_app_state(self.services.clone(), self.runtime.clone());
+        let mut notification = use_state(|| None::<String>);
+        let notices = self.services.plugins.notices.clone();
+        let timer = self.runtime.clone();
+        use_future(move || {
+            let mut messages = notices.subscribe();
+            let timer = timer.clone();
+            async move {
+                loop {
+                    match messages.recv().await {
+                        Ok(message) => notification.set(Some(message)),
+                        Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                        Err(_) => break,
+                    }
+                    let delay = {
+                        let _guard = timer.enter();
+                        tokio::time::sleep(std::time::Duration::from_secs(4))
+                    };
+                    delay.await;
+                    notification.set(None);
+                }
+            }
+        });
+        let colors = super::theme::use_audexis_colors();
         let expanded = *super::hooks::use_playback().expanded.read();
 
         rect()
@@ -48,5 +71,17 @@ impl App for AudexisApp {
                         RouterConfig::default().with_initial_path(Route::Home)
                     })),
             )
+            .maybe_child(notification.read().clone().map(|message| {
+                rect()
+                    .position(Position::new_absolute().bottom(94.).right(24.))
+                    .layer(Layer::Overlay)
+                    .interactive(false)
+                    .width(Size::px(320.))
+                    .padding(14.)
+                    .corner_radius(12.)
+                    .background(colors.popover)
+                    .border(Border::new().width(1.).fill(colors.border))
+                    .child(label().text(message).max_lines(4).color(colors.foreground))
+            }))
     }
 }

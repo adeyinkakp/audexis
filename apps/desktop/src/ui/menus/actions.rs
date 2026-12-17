@@ -25,7 +25,9 @@ pub(super) async fn dispatch(
                 .ok_or("Track is no longer in the library.")?;
             let result = runtime
                 .spawn(async move {
-                    services.plugins[index]
+                    services
+                        .plugins
+                        .get(index)?
                         .run(&services, track.title, track.artist)
                         .await
                 })

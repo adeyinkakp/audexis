@@ -48,6 +48,7 @@ keyring = "4.2.0"
 open = "5.4.4"
 base64 = "0.22.1"
 sha2 = "0.10.9"
+semver = "1"
 getrandom = "0.3.4"
 cargo-packager-updater = "0.2.3"
 

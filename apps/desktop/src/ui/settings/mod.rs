@@ -23,6 +23,7 @@ mod library;
 mod logs;
 mod media_tools;
 mod metadata;
+mod plugins;
 mod updates;
 
 use appearance::AppearancePanel;
@@ -194,6 +195,11 @@ impl Component for Settings {
                                 section: Section::MediaTools,
                                 selected,
                                 child: media_tools::MediaToolsPanel.into_element(),
+                            })
+                            .child(Panel {
+                                section:Section::Plugins,
+                                selected,
+                                child:plugins::PluginsPanel.into_element(),
                             })
                             .child(Panel {
                                 section: Section::Metadata,

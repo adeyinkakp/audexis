@@ -1,4 +1,5 @@
 use super::ToolPaths;
+use super::ipc;
 use super::provider::{MediaTrack, Provider, bandcamp_rows};
 use directories::UserDirs;
 use reqwest::{Url, blocking::Client, redirect};
@@ -20,16 +21,23 @@ use std::{
 const FETCH_LIMIT: u64 = 4 * 1024 * 1024;
 const DOWNLOAD_LIMIT: u64 = 512 * 1024 * 1024;
 
-#[derive(Deserialize, Default)]
+#[derive(Clone, Deserialize, Default, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub(super) struct Permissions {
     #[serde(default)]
-    fetch: Vec<String>,
+    pub(super) fetch: Vec<String>,
     #[serde(default, rename = "soundCloudSearchDownload")]
     pub(super) soundcloud_search_download: bool,
     #[serde(default, rename = "searchProviders")]
     search_providers: Vec<Provider>,
     #[serde(default)]
-    download: Vec<String>,
+    pub(super) events: Vec<super::EventKind>,
+    #[serde(default)]
+    pub(super) notifications: bool,
+    #[serde(default)]
+    pub(super) ipc: Vec<String>,
+    #[serde(default)]
+    pub(super) download: Vec<String>,
 }
 
 impl Permissions {
@@ -43,6 +51,7 @@ impl Permissions {
         providers
     }
     pub(super) fn validate(&self) -> Result<(), String> {
+        ipc::validate(&self.ipc)?;
         for origin in self.fetch.iter().chain(&self.download) {
             let url = Url::parse(origin).map_err(|e| e.to_string())?;
             if url.scheme() != "https"
@@ -57,8 +66,9 @@ impl Permissions {
 }
 
 enum Operation {
-    Json,
-    Buffer,
+    Ipc(ipc::Command),
+    Json(Duration),
+    Buffer(Duration),
     Download(Option<String>),
     SearchDownload,
     SearchSongs(Provider),
@@ -74,6 +84,9 @@ type Queue<'js> = Rc<RefCell<VecDeque<Job<'js>>>>;
 pub(super) struct Host<'js> {
     queue: Queue<'js>,
     client: Client,
+    sockets: Option<RefCell<ipc::Sockets>>,
+    delay: Function<'js>,
+    pub(super) fire: Function<'js>,
     permissions: Permissions,
 }
 
@@ -113,14 +126,23 @@ impl<'js> Host<'js> {
             Function::new(
                 ctx.clone(),
                 move |ctx: Ctx<'js>, url: String, options: Opt<Object<'js>>| {
+                    let timeout = options
+                        .0
+                        .as_ref()
+                        .map(|o| o.get::<_, Option<u32>>("timeoutMs"))
+                        .transpose()?
+                        .flatten()
+                        .unwrap_or(30_000)
+                        .clamp(100, 30_000);
+                    let timeout = Duration::from_millis(timeout.into());
                     let kind = options
                         .0
                         .map(|o| o.get::<_, Option<String>>("responseType"))
                         .transpose()?
                         .flatten();
                     let operation = match kind.as_deref() {
-                        None | Some("json") => Operation::Json,
-                        Some("arrayBuffer") => Operation::Buffer,
+                        None | Some("json") => Operation::Json(timeout),
+                        Some("arrayBuffer") => Operation::Buffer(timeout),
                         _ => Operation::InvalidType,
                     };
                     enqueue(ctx, &fetch_queue, url, operation)
@@ -157,12 +179,104 @@ impl<'js> Host<'js> {
                 },
             )?,
         )?;
+        let binary = Object::new(ctx.clone())?;
+        binary.set(
+            "encode",
+            Function::new(ctx.clone(), |ctx: Ctx<'js>, text: String| {
+                ArrayBuffer::new(ctx, text.into_bytes())
+            })?,
+        )?;
+        binary.set(
+            "decode",
+            Function::new(ctx.clone(), |ctx: Ctx<'js>, buffer: ArrayBuffer<'js>| {
+                buffer
+                    .as_bytes()
+                    .and_then(|bytes| std::str::from_utf8(bytes).ok())
+                    .map(str::to_owned)
+                    .ok_or_else(|| Exception::throw_message(&ctx, "Invalid UTF-8 buffer"))
+            })?,
+        )?;
+        api.set("binary", binary)?;
+        let sockets = if permissions.ipc.is_empty() {
+            None
+        } else {
+            api.set("processId", std::process::id())?;
+            let native = Object::new(ctx.clone())?;
+            let q = queue.clone();
+            native.set(
+                "connect",
+                Function::new(ctx.clone(), move |ctx: Ctx<'js>, name: String| {
+                    enqueue(ctx, &q, name, Operation::Ipc(ipc::Command::Connect))
+                })?,
+            )?;
+            let q = queue.clone();
+            native.set(
+                "read",
+                Function::new(ctx.clone(), move |ctx: Ctx<'js>, id: u32, ms: u32| {
+                    enqueue(
+                        ctx,
+                        &q,
+                        String::new(),
+                        Operation::Ipc(ipc::Command::Read(id, ms)),
+                    )
+                })?,
+            )?;
+            let q = queue.clone();
+            native.set(
+                "write",
+                Function::new(
+                    ctx.clone(),
+                    move |ctx: Ctx<'js>, id: u32, buffer: ArrayBuffer<'js>| {
+                        let bytes = buffer
+                            .as_bytes()
+                            .filter(|b| b.len() <= ipc::MAX_BYTES)
+                            .ok_or_else(|| {
+                                Exception::throw_message(&ctx, "Expected a buffer up to 64 KiB")
+                            })?;
+                        enqueue(
+                            ctx,
+                            &q,
+                            String::new(),
+                            Operation::Ipc(ipc::Command::Write(id, bytes.to_vec())),
+                        )
+                    },
+                )?,
+            )?;
+            let q = queue.clone();
+            native.set(
+                "close",
+                Function::new(ctx.clone(), move |ctx: Ctx<'js>, id: u32| {
+                    enqueue(
+                        ctx,
+                        &q,
+                        String::new(),
+                        Operation::Ipc(ipc::Command::Close(id)),
+                    )
+                })?,
+            )?;
+            api.set("ipc", native)?;
+            Some(RefCell::new(ipc::Sockets::new().map_err(|e| {
+                Exception::throw_message(ctx, &e.to_string())
+            })?))
+        };
+        let init: Function = ctx.eval(include_str!("runtime.js"))?;
+        let start = Instant::now();
+        let now = Function::new(ctx.clone(), move || start.elapsed().as_millis() as f64)?;
+        let timers: Object = init.call((api.clone(), now))?;
         ctx.globals().set("audexis", api)?;
         Ok(Self {
             client,
+            sockets,
+            fire: timers.get("fire")?,
+            delay: timers.get("delay")?,
             permissions,
             queue,
         })
+    }
+
+    pub(super) fn next_timer(&self) -> rquickjs::Result<Option<Duration>> {
+        let ms: i32 = self.delay.call(())?;
+        Ok(u64::try_from(ms).ok().map(Duration::from_millis))
     }
 
     pub(super) fn invoke(
@@ -180,6 +294,7 @@ impl<'js> Host<'js> {
             let mut value = value;
             if let Some(promise) = value.as_promise() {
                 let mut requests = 0;
+                let mut wait_budget = Duration::from_secs(2);
                 loop {
                     if Instant::now() >= deadline.get() {
                         return Err(Exception::throw_message(ctx, "Plugin execution timed out"));
@@ -191,9 +306,6 @@ impl<'js> Host<'js> {
                     if ctx.execute_pending_job() {
                         continue;
                     }
-                    let job = self.queue.borrow_mut().pop_front().ok_or_else(|| {
-                        Exception::throw_message(ctx, "Plugin promise has no pending work")
-                    })?;
                     requests += 1;
                     if requests > 32 {
                         return Err(Exception::throw_message(
@@ -202,6 +314,21 @@ impl<'js> Host<'js> {
                         ));
                     }
                     let start = Instant::now();
+                    let Some(job) = self.queue.borrow_mut().pop_front() else {
+                        let delay = self.next_timer()?.ok_or_else(|| {
+                            Exception::throw_message(ctx, "Plugin promise has no pending work")
+                        })?;
+                        wait_budget = wait_budget.checked_sub(delay).ok_or_else(|| {
+                            Exception::throw_message(ctx, "Timer wait exceeded two seconds")
+                        })?;
+                        if !tools.enabled() {
+                            return Err(Exception::throw_message(ctx, "Plugin disabled"));
+                        }
+                        std::thread::sleep(delay);
+                        deadline.set(deadline.get() + start.elapsed());
+                        self.fire.call::<_, ()>(())?;
+                        continue;
+                    };
                     let mut status = None;
                     let result = self.execute(&job, &mut status, tools);
                     deadline.set(deadline.get() + start.elapsed());
@@ -230,7 +357,18 @@ impl<'js> Host<'js> {
         status: &mut Option<u16>,
         tools: &ToolPaths,
     ) -> Result<Body, String> {
+        if !tools.enabled() {
+            return Err("Plugin disabled".into());
+        }
         let (origins, timeout) = match job.operation {
+            Operation::Ipc(ref command) => {
+                return self
+                    .sockets
+                    .as_ref()
+                    .ok_or("IPC not permitted")?
+                    .borrow_mut()
+                    .execute(&self.permissions.ipc, &job.url, command);
+            }
             Operation::SearchSongs(provider) => {
                 if !self.permissions.providers().contains(&provider) {
                     return Err(format!("Missing {} search permission", provider.label()));
@@ -261,7 +399,8 @@ impl<'js> Host<'js> {
                 } else {
                     "scsearch10"
                 };
-                let output = std::process::Command::new(executable)
+                let mut command = std::process::Command::new(executable);
+                command
                     .args([
                         "--ignore-config",
                         "--no-plugin-dirs",
@@ -279,10 +418,8 @@ impl<'js> Host<'js> {
                         "%(.{id,title,uploader})j",
                         "--",
                     ])
-                    .arg(format!("{prefix}:{query}"))
-                    .stdin(std::process::Stdio::null())
-                    .output()
-                    .map_err(|e| e.to_string())?;
+                    .arg(format!("{prefix}:{query}"));
+                let output = run_tool(command, tools, Duration::from_secs(45))?;
                 if !output.status.success() {
                     return Err(String::from_utf8_lossy(&output.stderr)
                         .lines()
@@ -312,7 +449,9 @@ impl<'js> Host<'js> {
             }
             Operation::Download(_) => (&self.permissions.download, Duration::from_secs(300)),
             Operation::InvalidType => return Err("responseType must be json or arrayBuffer".into()),
-            _ => (&self.permissions.fetch, Duration::from_secs(30)),
+            Operation::Json(timeout) | Operation::Buffer(timeout) => {
+                (&self.permissions.fetch, timeout)
+            }
         };
         let mut url = Url::parse(&job.url).map_err(|e| e.to_string())?;
         let end = Instant::now() + timeout;
@@ -364,7 +503,7 @@ impl<'js> Host<'js> {
                 _ => {
                     let mut bytes = Vec::new();
                     copy_limited(response, &mut bytes, FETCH_LIMIT)?;
-                    Ok(if matches!(job.operation, Operation::Json) {
+                    Ok(if matches!(job.operation, Operation::Json(_)) {
                         Body::Json(bytes)
                     } else {
                         Body::Buffer(bytes)
@@ -442,12 +581,8 @@ fn download_audio(source: &str, tools: &ToolPaths, downloads: &Path) -> Result<S
             ])
             .arg(work.path());
     }
-    let output = command
-        .arg("--")
-        .arg(source)
-        .stdin(std::process::Stdio::null())
-        .output()
-        .map_err(|e| format!("Could not run yt-dlp: {e}"))?;
+    command.arg("--").arg(source);
+    let output = run_tool(command, tools, Duration::from_secs(300))?;
     if !output.status.success() {
         let errors = String::from_utf8_lossy(&output.stderr);
         return Err(errors
@@ -468,7 +603,8 @@ fn download_audio(source: &str, tools: &ToolPaths, downloads: &Path) -> Result<S
     save_download(file, downloads, filename)
 }
 
-enum Body {
+pub(super) enum Body {
+    Empty,
     Json(Vec<u8>),
     Buffer(Vec<u8>),
     Filename(String),
@@ -483,6 +619,7 @@ fn response_object<'js>(
     let response = Object::new(ctx.clone())?;
     response.set("status", status)?;
     let data = result.and_then(|body| match body {
+        Body::Empty => Ok(Value::new_null(ctx.clone())),
         Body::Json(bytes) => ctx.json_parse(bytes).map_err(|_| {
             ctx.catch();
             "Response is not valid JSON".to_owned()
@@ -536,4 +673,84 @@ fn save_download(input: impl Read, directory: &Path, name: &str) -> Result<Strin
     file.persist_noclobber(directory.join(name))
         .map_err(|e| e.error.to_string())?;
     Ok(name.to_owned())
+}
+
+impl ToolPaths {
+    fn enabled(&self) -> bool {
+        self.live
+            .as_ref()
+            .is_none_or(|v| v.load(std::sync::atomic::Ordering::Acquire))
+    }
+}
+
+fn run_tool(
+    command: std::process::Command,
+    tools: &ToolPaths,
+    timeout: Duration,
+) -> Result<std::process::Output, String> {
+    use std::process::Stdio;
+    use tokio::io::AsyncReadExt;
+    static SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(3);
+    let _slot = SLOTS
+        .try_acquire()
+        .map_err(|_| "Three media jobs are already running")?;
+    if !tools.enabled() {
+        return Err("Plugin disabled".into());
+    }
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| e.to_string())?;
+    let execute = async {
+        let mut cmd = tokio::process::Command::from(command);
+        #[cfg(unix)]
+        cmd.process_group(0);
+        let mut child = cmd
+            .kill_on_drop(true)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("Could not run yt-dlp: {e}"))?;
+        async fn capture(pipe: impl tokio::io::AsyncRead + Unpin) -> Result<Vec<u8>, String> {
+            let mut data = Vec::new();
+            pipe.take(FETCH_LIMIT + 1)
+                .read_to_end(&mut data)
+                .await
+                .map_err(|e| e.to_string())?;
+            if data.len() > FETCH_LIMIT as usize {
+                return Err("Media tool exceeded its output limit".into());
+            }
+            Ok(data)
+        }
+        let stdout = child.stdout.take().unwrap();
+        let stderr = child.stderr.take().unwrap();
+        let result = tokio::select! {
+            result=async{tokio::try_join!(capture(stdout),capture(stderr),async{child.wait().await.map_err(|e|e.to_string())})}=>result,
+            _=tokio::time::sleep(timeout)=>Err("Media tool timed out".into()),
+            _=async{while tools.enabled(){tokio::time::sleep(Duration::from_millis(250)).await}}=>Err("Plugin disabled".into())
+        };
+        match result {
+            Ok((stdout, stderr, status)) => Ok(std::process::Output {
+                stdout,
+                stderr,
+                status,
+            }),
+            Err(error) => {
+                if let Some(id) = child.id() {
+                    #[cfg(unix)]
+                    let _ = std::process::Command::new("/bin/kill")
+                        .args(["-KILL", &format!("-{id}")])
+                        .status();
+                    #[cfg(windows)]
+                    let _ = std::process::Command::new("taskkill")
+                        .args(["/PID", &id.to_string(), "/T", "/F"])
+                        .status();
+                }
+                let _ = child.kill().await;
+                Err(error)
+            }
+        }
+    };
+    rt.block_on(execute)
 }

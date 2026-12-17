@@ -1,0 +1,25 @@
+{
+  "id": "discord-presence",
+  "name": "Discord Rich Presence",
+  "description": "show activity on discord",
+  "version": "1.4.0",
+  "apiversion": 1,
+  "permissions": {
+    "events": ["trackChanged", "playbackChanged"],
+    "fetch": ["https://itunes.apple.com"],
+    "ipc": ["discord-ipc-*"]
+  },
+  "settings": [
+    {
+      "key": "applicationId",
+      "label": "Discord Application ID",
+      "default": ""
+    },
+    {
+      "key": "showArtwork",
+      "label": "Look up cover art on Apple using artist and album or title",
+      "default": true
+    },
+    { "key": "showAlbum", "label": "Include album name", "default": false }
+  ]
+}

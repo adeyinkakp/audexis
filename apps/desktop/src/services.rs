@@ -22,7 +22,7 @@ pub struct CloudDetails {
     pub connection: ServerConnection,
 }
 pub struct AppServices {
-    pub plugins: Vec<plugins::TrackPlugin>,
+    pub plugins: plugins::store::Manager,
     pub audio: Option<Arc<Mutex<AudioPlayer>>>,
     pub player: Option<PlayerHandle>,
     pub audio_error: Option<String>,

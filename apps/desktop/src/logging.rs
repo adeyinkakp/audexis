@@ -129,6 +129,7 @@ impl<S: Subscriber> Layer<S> for LogLayer {
                 t if t.ends_with("::file_watcher::organize") => "Organizer",
                 t if t.contains("::file_watcher") => "File watcher",
                 t if t.contains("::tag_manager") => "Metadata",
+                t if t.contains("::plugins") => "Plugins",
                 t if t.starts_with("audexis_audio") => "Playback",
                 t if t.contains("::cloud_sync") => "Cloud sync",
                 t => t,

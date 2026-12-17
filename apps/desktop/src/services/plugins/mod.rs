@@ -1,3 +1,13 @@
+mod bridge;
+mod events;
+mod ipc;
+pub mod store;
+pub use events::EventKind;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, AtomicUsize, Ordering},
+};
+use store::Values;
 mod network;
 pub mod provider;
 use provider::{MediaTrack, Provider};
@@ -7,6 +17,7 @@ use page::{PageEvent, PageNode};
 
 #[derive(Default)]
 struct ToolPaths {
+    live: Option<Arc<AtomicBool>>,
     library_root: Option<String>,
     yt_dlp: Option<String>,
     ffmpeg: Option<String>,
@@ -27,19 +38,22 @@ use tokio::sync::oneshot;
 
 const TIME_LIMIT: Duration = Duration::from_millis(250);
 
-#[derive(Deserialize)]
-struct Manifest {
-    name: String,
-    description: String,
-    version: String,
+#[derive(Clone, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Manifest {
+    pub name: String,
+    pub description: String,
+    pub version: String,
     apiversion: u32,
-    id: String,
+    pub id: String,
     #[serde(default)]
-    requires: Vec<Tool>,
-    permissions: serde_json::Map<String, serde_json::Value>,
+    pub requires: Vec<Tool>,
+    permissions: network::Permissions,
+    #[serde(default)]
+    pub settings: Vec<store::Setting>,
 }
 
-fn validate_manifest(source: &str) -> Result<(network::Permissions, Vec<Tool>), String> {
+fn validate_manifest(source: &str) -> Result<Manifest, String> {
     let manifest: Manifest = serde_json::from_str(source).map_err(|e| e.to_string())?;
     for (field, value) in [
         ("name", &manifest.name),
@@ -54,10 +68,37 @@ fn validate_manifest(source: &str) -> Result<(network::Permissions, Vec<Tool>), 
     if manifest.apiversion != 1 {
         return Err(format!("unsupported apiversion {}", manifest.apiversion));
     }
-    let permissions: network::Permissions =
-        serde_json::from_value(manifest.permissions.into()).map_err(|e| e.to_string())?;
-    permissions.validate()?;
-    Ok((permissions, manifest.requires))
+    manifest.permissions.validate()?;
+    Ok(manifest)
+}
+
+impl Manifest {
+    pub fn access(&self) -> Vec<String> {
+        let p = &self.permissions;
+        let mut lines = vec![];
+        for origin in &p.fetch {
+            lines.push(format!("Read from {origin}"));
+        }
+        for origin in &p.download {
+            lines.push(format!("Download files from {origin}"));
+        }
+        for provider in p.providers() {
+            lines.push(format!("Search and download from {}", provider.label()));
+        }
+        for event in &p.events {
+            lines.push(event.description().into());
+        }
+        for name in &p.ipc {
+            lines.push(format!("Read and write local IPC endpoint {name}"));
+        }
+        if p.notifications {
+            lines.push("Show in-app notifications".into());
+        }
+        for tool in &self.requires {
+            lines.push(format!("Requires {}", tool.name()));
+        }
+        lines
+    }
 }
 
 #[derive(Clone, Deserialize, PartialEq)]
@@ -71,6 +112,8 @@ pub struct SearchResult {
 }
 
 enum Invocation {
+    Timer,
+    Event(EventKind, serde_json::Value),
     Track { title: String, artist: String },
     Search(PageEvent),
 }
@@ -78,17 +121,21 @@ enum Invocation {
 struct Request {
     tools: ToolPaths,
     invocation: Invocation,
-    reply: oneshot::Sender<Result<Option<String>, String>>,
+    reply: Option<oneshot::Sender<Result<Option<String>, String>>>,
 }
 
 pub struct TrackPlugin {
+    pub key: usize,
+    id: String,
+    live: Arc<AtomicBool>,
+    events: Vec<EventKind>,
     pub label: Option<String>,
     pub layout: Option<PageNode>,
     pub search_label: Option<String>,
     pub song_downloads: bool,
     pub providers: Vec<Provider>,
     requires: Vec<Tool>,
-    requests: mpsc::Sender<Request>,
+    requests: mpsc::SyncSender<Request>,
 }
 
 impl TrackPlugin {
@@ -116,7 +163,13 @@ impl TrackPlugin {
     }
 
     async fn tools(&self, services: &AppServices) -> Result<ToolPaths, String> {
-        let mut tools = ToolPaths::default();
+        if !self.live.load(Ordering::Acquire) {
+            return Err("Plugin disabled".into());
+        }
+        let mut tools = ToolPaths {
+            live: Some(self.live.clone()),
+            ..Default::default()
+        };
         for &tool in &self.requires {
             let path = services
                 .tool_path(tool)
@@ -186,51 +239,35 @@ impl TrackPlugin {
         }
         let (reply, result) = oneshot::channel();
         self.requests
-            .send(Request {
+            .try_send(Request {
                 tools,
                 invocation,
-                reply,
+                reply: Some(reply),
             })
-            .map_err(|_| "Plugin stopped".to_owned())?;
+            .map_err(|e| format!("Plugin unavailable: {e}"))?;
         result.await.map_err(|_| "Plugin stopped".to_owned())?
     }
 }
 
-pub fn load_plugins(directory: &Path) -> io::Result<Vec<TrackPlugin>> {
-    fs::create_dir_all(directory)?;
-    let mut paths = Vec::new();
-    for entry in fs::read_dir(directory)? {
-        let entry = entry?;
-        if entry.file_type()?.is_dir() {
-            paths.push(entry.path());
-        }
-    }
-    paths.sort();
-    let mut plugins = Vec::new();
-    for path in paths {
-        match load(&path) {
-            Ok(plugin) => plugins.push(plugin),
-            Err(error) => eprintln!("Could not load plugin {}: {error}", path.display()),
-        }
-    }
-    Ok(plugins)
-}
+fn load(
+    manifest: &Manifest,
+    source: String,
+    settings: Values,
+    storage: std::path::PathBuf,
+    notices: tokio::sync::broadcast::Sender<String>,
+) -> Result<TrackPlugin, String> {
+    static NEXT: AtomicUsize = AtomicUsize::new(1);
+    let key = NEXT.fetch_add(1, Ordering::Relaxed);
+    let id = manifest.id.clone();
+    let plugin_id = id.clone();
+    let requires = manifest.requires.clone();
+    let permissions = manifest.permissions.clone();
 
-fn load(path: &Path) -> Result<TrackPlugin, String> {
-    let read_file = |name: &str| -> Result<String, String> {
-        let file = path.join(name);
-        let metadata = fs::symlink_metadata(&file).map_err(|e| format!("{name}: {e}"))?;
-        if !metadata.is_file() {
-            return Err(format!("{name} must be a regular file"));
-        }
-        fs::read_to_string(file).map_err(|e| format!("{name}: {e}"))
-    };
-    let (permissions, requires) = validate_manifest(&read_file("manifest.json")?)
-        .map_err(|e| format!("manifest.json: {e}"))?;
     let providers = permissions.providers();
     let song_downloads = !providers.is_empty();
-    let source = read_file("index.js")?;
-    let (requests, receiver) = mpsc::channel::<Request>();
+    let (requests, receiver) = mpsc::sync_channel::<Request>(8);
+    let live = Arc::new(AtomicBool::new(true));
+    let running = live.clone();
     let (ready, label) = mpsc::channel();
     thread::Builder::new()
         .name("audexis-plugin".into())
@@ -240,22 +277,31 @@ fn load(path: &Path) -> Result<TrackPlugin, String> {
                 runtime.set_memory_limit(16 * 1024 * 1024);
                 let deadline = Rc::new(Cell::new(Instant::now() + TIME_LIMIT));
                 let clock = deadline.clone();
-                runtime
-                    .set_interrupt_handler(Some(Box::new(move || Instant::now() >= clock.get())));
+                let active = running.clone();
+                runtime.set_interrupt_handler(Some(Box::new(move || {
+                    Instant::now() >= clock.get() || !running.load(Ordering::Acquire)
+                })));
                 let context = Context::full(&runtime).map_err(|e| e.to_string())?;
                 context
                     .with(|ctx| {
-                        let log = Function::new(ctx.clone(), |message: String| {
-                            eprintln!("[plugin] {message}");
-                        })?;
-
-                        let console = Object::new(ctx.clone())?;
-                        console.set("log", log)?;
-                        ctx.globals().set("console", console)?;
+                        let notifications = permissions.notifications;
+                        let event_access = permissions.events.clone();
                         let host = network::Host::install(&ctx, permissions)?;
+                        let bridge = bridge::install(
+                            &ctx,
+                            &plugin_id,
+                            settings,
+                            storage,
+                            notifications,
+                            notices,
+                            active.clone(),
+                        )?;
                         deadline.set(Instant::now() + TIME_LIMIT);
                         ctx.eval::<(), _>(include_str!("ui.js"))?;
-                        ctx.eval::<(), _>(source.as_bytes())?;
+                        if let Err(error)=ctx.eval::<(), _>(source.as_bytes()).catch(&ctx) {
+                            tracing::error!(plugin=%plugin_id,%error,"Plugin initialization failed");
+                            return Err(rquickjs::Exception::throw_message(&ctx,&error.to_string()));
+                        }
                         let read_handler = |key| -> rquickjs::Result<_> {
                             let object: Option<Object> = ctx.globals().get(key)?;
                             object
@@ -273,11 +319,27 @@ fn load(path: &Path) -> Result<TrackPlugin, String> {
                                 .transpose()
                         };
                         let action = read_handler("trackAction")?;
+                        let mut hooks = Vec::new();
+                        if let Some(obj) = ctx.globals().get::<_, Option<Object>>("pluginEvents")? {
+                            for event in EventKind::ALL {
+                                if let Some(function) =
+                                    obj.get::<_, Option<Function>>(event.name())?
+                                {
+                                    if !event_access.contains(&event) {
+                                        return Err(rquickjs::Exception::throw_message(
+                                            &ctx,
+                                            "Missing event permission",
+                                        ));
+                                    }
+                                    hooks.push((event, (String::new(), obj.clone(), function)));
+                                }
+                            }
+                        }
                         let page = read_handler("searchPage")?;
-                        if action.is_none() && page.is_none() {
+                        if action.is_none() && page.is_none() && hooks.is_empty() {
                             return Err(rquickjs::Exception::throw_message(
                                 &ctx,
-                                "Expected trackAction or searchPage",
+                                "Expected trackAction, searchPage or pluginEvents",
                             ));
                         }
                         let layout = if let Some((_, object, _)) = &page {
@@ -297,10 +359,12 @@ fn load(path: &Path) -> Result<TrackPlugin, String> {
                                     &format!("Invalid searchPage layout: {e}"),
                                 )
                             })?;
+                            node.validate()
+                                .map_err(|e| rquickjs::Exception::throw_message(&ctx, &e))?;
                             let mut names = Vec::new();
                             node.inputs(&mut names);
                             names.sort();
-                            if names.iter().any(|n| n.trim().is_empty())
+                            if names.iter().any(|n| n.0.trim().is_empty())
                                 || names.windows(2).any(|n| n[0] == n[1])
                             {
                                 return Err(rquickjs::Exception::throw_message(
@@ -316,13 +380,48 @@ fn load(path: &Path) -> Result<TrackPlugin, String> {
                             action.as_ref().map(|a| a.0.clone()),
                             page.as_ref().map(|p| p.0.clone()),
                             layout,
+                            hooks.iter().map(|(kind,_)|*kind).collect(),
                         )));
-                        for request in receiver {
+                        let timer = (String::new(),ctx.globals(),host.fire.clone());
+                        loop {
+                            deadline.set(Instant::now()+TIME_LIMIT);
+                            let request = match host.next_timer()? {
+                                None => match receiver.recv() { Ok(r)=>r, Err(_)=>break },
+                                Some(delay) => match receiver.recv_timeout(delay) {
+                                    Ok(r)=>r,
+                                    Err(mpsc::RecvTimeoutError::Disconnected)=>break,
+                                    Err(mpsc::RecvTimeoutError::Timeout)=>Request {
+                                        invocation:Invocation::Timer,
+                                        tools:ToolPaths {live:Some(active.clone()),..Default::default()},
+                                        reply:None,
+                                    },
+                                }
+                            };
+                            if !active.load(Ordering::Acquire) {
+                                break;
+                            }
+                            if request.reply.as_ref().is_some_and(oneshot::Sender::is_closed) {
+                                continue;
+                            }
+                            bridge.reset();
                             deadline.set(Instant::now() + TIME_LIMIT);
                             let invoke = || -> rquickjs::Result<Option<String>> {
-                                let args = Object::new(ctx.clone())?;
+                                let mut args = Object::new(ctx.clone())?;
+                                let event_call =
+                                    matches!(request.invocation, Invocation::Event(..) | Invocation::Timer);
                                 let searching = matches!(request.invocation, Invocation::Search(_));
                                 let handler = match request.invocation {
+                                    Invocation::Timer => Some(&timer),
+                                    Invocation::Event(kind, data) => {
+                                        args = ctx
+                                            .json_parse(data.to_string())?
+                                            .into_object()
+                                            .unwrap();
+                                        hooks
+                                            .iter()
+                                            .find(|(key, _)| *key == kind)
+                                            .map(|(_, handler)| handler)
+                                    }
                                     Invocation::Track { title, artist } => {
                                         args.set("title", title)?;
                                         args.set("artist", artist)?;
@@ -352,11 +451,14 @@ fn load(path: &Path) -> Result<TrackPlugin, String> {
                                     &deadline,
                                     &request.tools,
                                 )?;
+                                if event_call {
+                                    return Ok(None);
+                                }
                                 if searching {
-                                    if !value.is_array() {
+                                    if value.as_array().is_none_or(|array| array.len() > 200) {
                                         return Err(rquickjs::Exception::throw_message(
                                             &ctx,
-                                            "Expected an array of search results",
+                                            "Expected an array of up to 200 search results",
                                         ));
                                     }
                                     return ctx
@@ -367,7 +469,10 @@ fn load(path: &Path) -> Result<TrackPlugin, String> {
                                 Option::<String>::from_js(&ctx, value)
                             };
                             let result = invoke().catch(&ctx).map_err(|e| e.to_string());
-                            let _ = request.reply.send(result);
+                            if let Err(error) = &result {
+                                tracing::error!(plugin=%plugin_id,%error,"Plugin handler failed");
+                            }
+                            if let Some(reply)=request.reply{let _ = reply.send(result);}
                         }
                         Ok::<_, rquickjs::Error>(())
                     })
@@ -378,8 +483,14 @@ fn load(path: &Path) -> Result<TrackPlugin, String> {
             }
         })
         .map_err(|e| e.to_string())?;
-    let (label, search_label, layout) = label.recv().map_err(|e| e.to_string())??;
+    let (label, search_label, layout, events) = label
+        .recv_timeout(Duration::from_secs(4))
+        .map_err(|e| e.to_string())??;
     Ok(TrackPlugin {
+        key,
+        id,
+        live,
+        events,
         label,
         search_label,
         song_downloads,
