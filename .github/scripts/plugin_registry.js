@@ -39,14 +39,20 @@ for (const folder of readdirSync(root).sort()) {
     return utf8.decode(bytes);
   });
 
-  const { id } = JSON.parse(manifest);
+  const { id, description } = JSON.parse(manifest);
   if (typeof id !== "string" || !validName.test(id) || ids.has(id)) {
     throw new Error(`Invalid or duplicate plugin ID: ${id}`);
   }
   ids.add(id);
   if (!readme.trim() || !code.trim())
     throw new Error(`Empty README or code in ${dir}`);
-  entries.push({ folder, manifest, readme, sha256: digest.digest("hex") });
+  entries.push({
+    folder,
+    description,
+    manifest,
+    readme,
+    sha256: digest.digest("hex"),
+  });
 }
 
 const target = join(root, "registry.json");

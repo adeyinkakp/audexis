@@ -1,12 +1,14 @@
 [
   {
     "folder": "discord-presence",
+    "description": "show activity on discord",
     "manifest": "{\n  \"id\": \"discord-presence\",\n  \"name\": \"Discord Rich Presence\",\n  \"description\": \"show activity on discord\",\n  \"version\": \"1.4.0\",\n  \"apiversion\": 1,\n  \"permissions\": {\n    \"events\": [\"trackChanged\", \"playbackChanged\"],\n    \"fetch\": [\"https://itunes.apple.com\"],\n    \"ipc\": [\"discord-ipc-*\"]\n  },\n  \"settings\": [\n    {\n      \"key\": \"applicationId\",\n      \"label\": \"Discord Application ID\",\n      \"default\": \"\"\n    },\n    {\n      \"key\": \"showArtwork\",\n      \"label\": \"Look up cover art on Apple using artist and album or title\",\n      \"default\": true\n    },\n    { \"key\": \"showAlbum\", \"label\": \"Include album name\", \"default\": false }\n  ]\n}\n",
     "readme": "test\n",
     "sha256": "75c54c55f42720290eaae8ea702c0fea99fc06ac9c99da7f6e2eb92053bd4367"
   },
   {
     "folder": "test",
+    "description": "search yt, soundcloud, bandcamp and download to lib",
     "manifest": "{\n  \"name\": \"Test download\",\n  \"description\": \"search yt, soundcloud, bandcamp and download to lib\",\n  \"version\": \"1.3.0\",\n  \"apiversion\": 1,\n  \"id\": \"online-search\",\n  \"permissions\": {\n    \"searchProviders\": [\"soundcloud\", \"youtube\", \"bandcamp\"],\n    \"notifications\": true\n  },\n  \"settings\": [\n    {\n      \"key\": \"limit\",\n      \"label\": \"Maximum results\",\n      \"default\": \"10\",\n      \"options\": [\"3\", \"5\", \"10\"]\n    },\n    { \"key\": \"remember\", \"label\": \"Remember the last search\", \"default\": false }\n  ],\n  \"requires\": [\"yt-dlp\", \"ffmpeg\"]\n}\n",
     "readme": "test view\n",
     "sha256": "e2b50f9aa2e518d50094fde2d05047fd7baee254738c0cb3a319d37eba9ea1a9"
