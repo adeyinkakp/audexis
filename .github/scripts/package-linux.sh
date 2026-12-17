@@ -55,7 +55,8 @@ cargo generate-rpm -p apps/desktop --target "$target" --arch "$cpu" -o "$out.rpm
 actual=$(rpm -qp --queryformat '%{ARCH}' "$out.rpm")
 expect "$out.rpm architecture" "$cpu" "$actual"
 mkdir "$stage/rpm"
-rpm2cpio "$out.rpm" | (cd "$stage/rpm" && cpio -id --quiet)
+echo "Extracting $out.rpm for verification"
+bsdtar -xvf "$out.rpm" -C "$stage/rpm"
 
 for pkg in deb rpm; do
   root="$stage/$pkg/usr"
