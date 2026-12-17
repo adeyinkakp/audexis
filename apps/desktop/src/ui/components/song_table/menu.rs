@@ -236,7 +236,7 @@ fn popup(
 }
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 pub fn open(
-    event: &Event<PressEventData>,
+    _event: &Event<PressEventData>,
     column: Option<SongColumn>,
     settings: TableSettings,
     services: Arc<AppServices>,
@@ -291,5 +291,5 @@ pub fn open(
             .into_iter()
             .map(|entry| item(entry, settings.clone(), services.clone())),
     );
-    ContextMenu::open_from_event(event, menu);
+    ContextMenu::open_from_down(menu);
 }

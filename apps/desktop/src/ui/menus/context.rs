@@ -6,7 +6,7 @@ pub(crate) struct MenuOptions {
 }
 
 pub(crate) fn open(
-    event: Event<PressEventData>,
+    _event: Event<PressEventData>,
     target: MediaTarget,
     playback: Playback,
     services: Arc<AppServices>,
@@ -21,8 +21,6 @@ pub(crate) fn open(
     busy.set(true);
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     let platform = Platform::get();
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
-    drop(event);
     spawn(async move {
         let ids = tracks(&target).into_iter().map(|t| t.0).collect::<Vec<_>>();
         let db = services.db.clone();
@@ -98,7 +96,7 @@ pub(crate) fn open(
                     busy,
                 )
             }));
-            ContextMenu::open_from_event(&event, menu);
+            ContextMenu::open(menu);
             busy.set(false);
         }
     });
