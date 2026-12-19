@@ -1,4 +1,5 @@
 import type { APIRoute } from "astro";
+import { sameOriginPost } from "../../lib/desktop-auth-protocol";
 import { stripe } from "../../lib/stripe";
 import {
   billingErrorResponse,
@@ -6,6 +7,7 @@ import {
 } from "../../lib/subscriptions";
 
 export const POST: APIRoute = async ({ request, locals }) => {
+  if (!sameOriginPost(request)) return Response.json({ error: "Invalid request origin" }, { status: 403 });
   try {
     const sessionUser = locals.user;
     if (!sessionUser) {
@@ -15,7 +17,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       });
     }
 
-    const dbUser = await refreshSubscription(sessionUser.id);
+    const { subscriber: dbUser } = await refreshSubscription(sessionUser.id);
 
     if (!dbUser?.stripeCustomerId) {
       return new Response(

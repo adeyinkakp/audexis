@@ -1,10 +1,10 @@
+import { cloudAccess } from "../../lib/billing-reconciliation";
 import type { APIRoute } from "astro";
 import { randomBytes, createHash } from "node:crypto";
 import { db } from "../../db";
 import { user as userTable, apiKey as apiKeyTable } from "../../db/schema";
 import { eq } from "drizzle-orm";
 import {
-  hasCloudSubscription,
   privateHeaders,
   sameOriginPost,
 } from "../../lib/desktop-auth-protocol";
@@ -40,7 +40,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       });
     }
 
-    const hasActiveSubscription = hasCloudSubscription(dbUser);
+    const hasActiveSubscription = await cloudAccess(dbUser);
 
     if (!hasActiveSubscription) {
       return new Response(

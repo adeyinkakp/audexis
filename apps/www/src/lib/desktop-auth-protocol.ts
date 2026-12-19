@@ -83,6 +83,7 @@ export function hasCloudSubscription(
   user:
     | {
         subscriptionStatus: string | null;
+        subscriptionTier: string | null;
         currentPeriodEnd: Date | null;
       }
     | null
@@ -91,6 +92,7 @@ export function hasCloudSubscription(
 ): boolean {
   return (
     !!user &&
+    user.subscriptionTier === "standard" &&
     ["active", "trialing"].includes(user.subscriptionStatus ?? "") &&
     !!user.currentPeriodEnd &&
     user.currentPeriodEnd.getTime() > now

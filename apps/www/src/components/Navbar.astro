@@ -4,7 +4,7 @@ import { Image } from "astro:assets";
 const user = Astro.locals.user;
 ---
 
-<header class="border-b border-border/30 sticky top-0 z-50 bg-background/80 backdrop-blur-md h-24 md:h-18">
+<header class="border-b border-border/30 sticky top-0 z-50 bg-background/80 backdrop-blur-md min-h-18">
     <nav class="mx-auto flex mh-12 w-full max-w-7xl flex-wrap items-center justify-between gap-3 sm:gap-x-6 sm:gap-y-4 px-5 py-4 sm:px-8 lg:px-12">
         <a
             href="/"
@@ -23,7 +23,14 @@ const user = Astro.locals.user;
             </span>
         </a>
 
-        <div class="flex items-center gap-3 text-xs sm:text-sm sm:gap-7">
+        <div class="flex flex-wrap items-center gap-3 text-xs sm:text-sm sm:gap-5 lg:gap-7">
+            <a
+                class="text-muted-foreground no-underline transition-colors hover:text-foreground aria-[current=page]:text-primary"
+                href="/plugins"
+                aria-current={Astro.url.pathname.replace(/\/$/, "") === "/plugins" ? "page" : undefined}
+            >
+                Plugins
+            </a>
             <a
                 class="text-muted-foreground no-underline transition-colors hover:text-foreground motion-reduce:transition-none"
                 href={`/docs`}

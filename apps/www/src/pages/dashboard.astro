@@ -5,7 +5,7 @@ import { db } from "../db";
 import { user as userTable, apiKey as apiKeyTable } from "../db/schema";
 import { eq } from "drizzle-orm";
 import Layout from "../layouts/Layout.astro";
-import { billingErrorMessage, refreshSubscription } from "../lib/subscriptions";
+import { billingErrorMessage, hasOpenSubscription, refreshSubscription } from "../lib/subscriptions";
 import { hasCloudSubscription } from "../lib/desktop-auth-protocol";
 
 const sessionUser = Astro.locals.user;
@@ -18,10 +18,18 @@ let [dbUser] = await db
     .from(userTable)
     .where(eq(userTable.id, sessionUser.id));
 
+Astro.response.headers.set("Cache-Control", "private, no-store");
+Astro.response.headers.set("Referrer-Policy", "no-referrer");
+const sessionId = Astro.url.searchParams.get("session_id");
+let ending = false;
+let cancellationDate: Date | null = null;
 let subscriptionError = "";
-if (dbUser?.stripeSubscriptionId || dbUser?.stripeCustomerId) {
+if (dbUser && (sessionId || dbUser.stripeSubscriptionId || dbUser.stripeCustomerId)) {
     try {
-        dbUser = (await refreshSubscription(dbUser.id)) ?? dbUser;
+        const billing = await refreshSubscription(dbUser.id, sessionId || undefined);
+        dbUser = billing.subscriber;
+        ending = billing.ending;
+        cancellationDate = billing.cancellationDate;
     } catch (error) {
         subscriptionError = billingErrorMessage(error);
         console.error("Could not refresh subscription from Stripe for dashboard");
@@ -29,10 +37,14 @@ if (dbUser?.stripeSubscriptionId || dbUser?.stripeCustomerId) {
 }
 
 const isSubscribed = hasCloudSubscription(dbUser);
+const needsBilling = hasOpenSubscription(dbUser?.subscriptionStatus ?? null);
+const billingMessage = dbUser?.subscriptionStatus === "paused"
+    ? "Your subscription is paused. Manage it in the billing portal."
+    : dbUser?.subscriptionStatus === "past_due" || dbUser?.subscriptionStatus === "unpaid"
+      ? "Your payment is overdue. Update your payment method or pay the outstanding invoice to restore Cloud access."
+      : "Your subscription is pending. Check your payment status in the billing portal.";
 
-const periodEnd = dbUser?.currentPeriodEnd
-    ? new Date(dbUser.currentPeriodEnd).toLocaleDateString()
-    : null;
+const periodEnd = (cancellationDate ?? dbUser?.currentPeriodEnd)?.toLocaleDateString();
 
 const existingKeys = await db
     .select({
@@ -64,16 +76,16 @@ const existingKeys = await db
 
                 {subscriptionError ? (
                     <p role="alert" class="text-sm text-destructive">{subscriptionError}</p>
-                ) : isSubscribed ? (
+                ) : isSubscribed || needsBilling ? (
                     <div class="flex flex-col gap-4">
-                        <div class="rounded-md border border-ring/20 bg-primary/10 p-4">
+                        {isSubscribed ? <div class="rounded-md border border-ring/20 bg-primary/10 p-4">
                             <p class="text-sm font-medium text-primary">
                                 audexis Cloud Standard
                             </p>
                             <p class="mt-1 text-xs text-muted-foreground">
-                                Renews on {periodEnd}
+                                {ending ? "Access ends on" : dbUser?.subscriptionStatus === "trialing" ? "Trial ends on" : "Renews on"} {periodEnd}
                             </p>
-                        </div>
+                        </div> : <p class="text-sm text-muted-foreground">{billingMessage}</p>}
                         <button
                             id="btn-portal"
                             class="mt-2 w-full rounded-md border border-border bg-secondary px-4 py-2.5 text-sm font-medium text-secondary-foreground transition-colors hover:bg-border focus-visible:outline-ring"
@@ -200,61 +212,35 @@ const existingKeys = await db
     </main>
 
     <script>
-        const checkoutBtn = document.getElementById("btn-checkout");
-        checkoutBtn?.addEventListener("click", async () => {
-            checkoutBtn.textContent = "Loading...";
-            checkoutBtn.style.opacity = "0.7";
-
-            try {
-                const res = await fetch("/api/checkout", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                });
-
-                const data = await res.json();
-                if (res.status === 409) {
-                    window.location.reload();
-                    return;
+        if (new URLSearchParams(location.search).has("session_id")) {
+            history.replaceState(null, "", location.pathname);
+        }
+        for (const id of ["btn-checkout", "btn-portal"]) {
+            const button = document.getElementById(id);
+            if (!(button instanceof HTMLButtonElement)) continue;
+            button.addEventListener("click", async () => {
+                if (button.disabled) return;
+                button.disabled = true;
+                const label = button.textContent;
+                button.textContent = "Redirecting…";
+                try {
+                    const request = async (path: string) => {
+                        const response = await fetch(path, { method: "POST" });
+                        const data = await response.json();
+                        if (!response.ok) throw new Error(data.error || "Billing unavailable.");
+                        return data;
+                    };
+                    let data = await request(id === "btn-checkout" ? "/api/checkout" : "/api/billing-portal");
+                    if (data.portal) data = await request("/api/billing-portal");
+                    if (!data.url) throw new Error("Unable to open billing.");
+                    window.location.assign(data.url);
+                } catch (error) {
+                    button.disabled = false;
+                    button.textContent = label;
+                    alert(error instanceof Error ? error.message : "Unable to open billing.");
                 }
-
-                if (data.url) {
-                    window.location.href = data.url;
-                } else {
-                    alert(data.error || "Failed to start checkout");
-                    checkoutBtn.textContent = "Upgrade Now";
-                    checkoutBtn.style.opacity = "1";
-                }
-            } catch (e) {
-                console.error(e);
-                checkoutBtn.textContent = "Error. Try again.";
-                checkoutBtn.style.opacity = "1";
-            }
-        });
-
-        const portalBtn = document.getElementById("btn-portal");
-        portalBtn?.addEventListener("click", async () => {
-            portalBtn.textContent = "Redirecting...";
-            portalBtn.style.opacity = "0.7";
-
-            try {
-                const res = await fetch("/api/billing-portal", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                });
-                const data = await res.json();
-                if (res.ok && data.url) {
-                    window.location.href = data.url;
-                } else {
-                    alert(data.error || "Unable to open billing. Please try again.");
-                    portalBtn.textContent = "Manage Billing & Cards";
-                    portalBtn.style.opacity = "1";
-                }
-            } catch (e) {
-                console.error(e);
-                portalBtn.textContent = "Manage Billing & Cards";
-                portalBtn.style.opacity = "1";
-            }
-        });
+            });
+        }
 
         const createKeyBtn = document.getElementById("btn-create-key");
         const labelInput = document.getElementById(

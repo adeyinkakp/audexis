@@ -1,6 +1,6 @@
-export const releasesUrl = "https://github.com/kp-fyn/audexis/releases/latest";
+export const releasesUrl = "https://github.com/adeyinkakp/audexis/releases/latest";
 export const latestReleaseApi =
-  "https://api.github.com/repos/kp-fyn/audexis/releases/latest";
+  "https://api.github.com/repos/adeyinkakp/audexis/releases/latest";
 
 interface ReleaseAsset {
   name: string;
@@ -23,12 +23,13 @@ export function findInstaller(
       return false;
     const name = asset.name.toLowerCase();
     const matches =
-      platform === "macos"
-        ? name.endsWith(".dmg") && name.includes("universal")
-        : platform === "windows" &&
-          name.endsWith(".exe") &&
-          /(?:x64|x86_64|amd64)/.test(name) &&
-          !/(?:arm64|aarch64)/.test(name);
+      (platform === "macos" && name.endsWith(".dmg") && name.includes("universal")) ||
+      (platform === "windows" &&
+        name.endsWith(".exe") &&
+        /(?:x64|x86_64|amd64)/.test(name) &&
+        !/(?:arm64|aarch64)/.test(name)) ||
+      (/^linux-(x64|arm64)\.(deb|rpm|tar\.gz)$/.test(platform) &&
+        name === `audexis-${platform.slice(6)}`);
     if (!matches) return false;
     try {
       const url = new URL(asset.browser_download_url);

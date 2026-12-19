@@ -1,9 +1,7 @@
+import { cloudAccess } from "../../../lib/billing-reconciliation";
 import type { APIRoute } from "astro";
 import { bearerToken, desktopCredential } from "../../../lib/desktop-auth";
-import {
-  hasCloudSubscription,
-  privateHeaders,
-} from "../../../lib/desktop-auth-protocol";
+import { privateHeaders } from "../../../lib/desktop-auth-protocol";
 
 export const GET: APIRoute = async ({ request }) => {
   const token = bearerToken(request);
@@ -13,7 +11,13 @@ export const GET: APIRoute = async ({ request }) => {
       { error: "Unauthorized" },
       { status: 401, headers: privateHeaders },
     );
-  if (!hasCloudSubscription(credential.subscriber))
+  let active: boolean;
+  try {
+    active = await cloudAccess(credential.subscriber);
+  } catch {
+    return Response.json({ error: "billing_unavailable" }, { status: 503, headers: privateHeaders });
+  }
+  if (!active)
     return Response.json(
       { error: "subscription_required" },
       { status: 403, headers: privateHeaders },

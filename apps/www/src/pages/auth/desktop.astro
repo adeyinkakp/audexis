@@ -1,5 +1,6 @@
 ---
 export const prerender = false;
+import { cloudAccess } from "../../lib/billing-reconciliation";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db } from "../../db";
@@ -7,7 +8,6 @@ import { user } from "../../db/schema";
 import Layout from "../../layouts/Layout.astro";
 import { issueDesktopCode } from "../../lib/desktop-auth";
 import {
-    hasCloudSubscription,
     privateHeaders,
     sameOriginPost,
     validAuthorization,
@@ -47,8 +47,15 @@ const finish = (values: Record<string, string>) => {
         callback.searchParams.set(key, value);
     return redirect(callback.href);
 };
-if (!hasCloudSubscription(subscriber))
-    return finish({ error: "subscription_required" });
+try {
+    if (!subscriber || !(await cloudAccess(subscriber)))
+        return finish({ error: "subscription_required" });
+} catch {
+    return new Response("Cloud billing is temporarily unavailable. Please try again.", {
+        status: 503,
+        headers: privateHeaders,
+    });
+}
 const cookieName = `desktop_auth_${grant.state}`;
 let csrf = "";
 if (Astro.request.method === "POST") {

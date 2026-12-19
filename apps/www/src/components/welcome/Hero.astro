@@ -5,9 +5,9 @@ import { Image } from "astro:assets";
 <section class="pt-14 sm:pt-20 lg:pt-24">
     <div class="grid gap-7 lg:grid-cols-2 lg:items-end lg:gap-16">
         <h1 class="max-w-xl text-5xl font-medium leading-[1.05] tracking-tight sm:text-6xl lg:text-7xl">
-            A music player
+            A music manager
             <br />
-            for your own files.
+            for you.
         </h1>
         <div class="max-w-lg">
             <p class="text-lg leading-relaxed text-muted-foreground">
@@ -25,7 +25,7 @@ import { Image } from "astro:assets";
                     href="https://github.com/adeyinkakp/audexis"
                     class="py-3 text-sm underline underline-offset-4 hover:text-primary"
                 >
-                    View source <span aria-hidden="true">↗</span>
+                    GitHub <span aria-hidden="true">↗</span>
                 </a>
             </div>
             <p class="mt-5 text-xs text-muted-foreground">
@@ -33,7 +33,7 @@ import { Image } from "astro:assets";
             </p>
         </div>
     </div>
-    <figure class="mt-10 rounded-2xl border border-border bg-card p-2 sm:mt-14 sm:p-5">
+    <figure class="mt-10 rounded-2xl p-2 sm:mt-14 sm:p-5">
         <Image
             src="/screenshots/home.png"
             width="2850"
@@ -43,11 +43,16 @@ import { Image } from "astro:assets";
             loading="eager"
             class="h-auto w-full"
         />
-        <figcaption class="px-3 pb-2 pt-3 text-xs text-muted-foreground sm:flex sm:justify-between">
-            <span>Your library, recently played music, and lyrics.</span>
-            <a href="#explore" class="mt-2 block hover:text-primary sm:mt-0">
-                Explore the app <span aria-hidden="true">↓</span>
-            </a>
+        <figcaption>
+            <p class="text-sm leading-relaxed text-muted-foreground md:col-span-3">
+                <span class="font-medium text-foreground">
+                    Supported formats
+                </span>
+                <span class="ml-2">
+                    MP3, MP2, MP1, FLAC, M4A, M4B, MP4, Ogg, Opus, OGA, SPX,
+                    OGV, MOV, M4V, and QuickTime files.
+                </span>
+            </p>
         </figcaption>
     </figure>
 </section>

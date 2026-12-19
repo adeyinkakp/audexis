@@ -13,12 +13,11 @@
   <a href="SUPPORT.md">Support</a>
 </p>
 
-audexis is for people who keep their own music library. Browse and play local
-files, edit their metadata, and keep library data on your computer. Optional
-server that connect that library to mobile clients (can self-host).
+audexis is a local-first music library manager. Optional
+self-hosted server that connect that library to mobile clients
 
-The desktop app is being rebuilt with Freya, trying to use as little memory as
-possible. The iOS client is in development and theAndroid client
+The desktop app is being built with Freya, The iOS client is in development and
+the Android client
 will be developed eventually.
 
 ## Features
