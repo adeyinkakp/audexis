@@ -323,7 +323,8 @@ async function checkoutAttempt(
       if (
         previous.metadata?.priceId === price &&
         previous.metadata.checkoutVersion === checkoutVersion
-      ) return { url: previous.url };
+      )
+        return { url: previous.url };
       await stripe.checkout.sessions.expire(previous.id, {}, requestOptions);
     }
     const session = await stripe.checkout.sessions.create(
@@ -342,7 +343,14 @@ async function checkoutAttempt(
       {
         ...requestOptions,
         idempotencyKey: hashSecret(
-          JSON.stringify(["checkout", checkoutVersion, userId, customer, price, previous?.id]),
+          JSON.stringify([
+            "checkout",
+            checkoutVersion,
+            userId,
+            customer,
+            price,
+            previous?.id,
+          ]),
         ),
       },
     );
