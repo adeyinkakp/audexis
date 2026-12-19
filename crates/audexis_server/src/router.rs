@@ -1,8 +1,8 @@
 use crate::{AppState, auth, routes, transfer};
 use axum::{
-    Router,
+    Json, Router,
     extract::{DefaultBodyLimit, Request},
-    http::{StatusCode, header},
+    http::header,
     middleware,
     response::Response,
     routing::{get, post},
@@ -28,7 +28,7 @@ pub(crate) fn router(state: Arc<AppState>) -> Router {
             auth::middleware,
         ));
     Router::new()
-        .route("/health", get(|| async { StatusCode::OK }))
+        .route("/health", get(health))
         .nest("/api", api)
         .route(
             "/transfer/{token}",
@@ -37,6 +37,14 @@ pub(crate) fn router(state: Arc<AppState>) -> Router {
         .layer(middleware::from_fn(headers))
         .with_state(state)
 }
+
+async fn health() -> Json<serde_json::Value> {
+    Json(serde_json::json!({
+        "status": "ok",
+        "version": env!("CARGO_PKG_VERSION"),
+    }))
+}
+
 async fn headers(request: Request, next: middleware::Next) -> Response {
     let mut response = next.run(request).await;
     response

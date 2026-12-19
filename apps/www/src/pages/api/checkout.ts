@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
+import Stripe from "stripe";
 import { privateHeaders, sameOriginPost } from "../../lib/desktop-auth-protocol";
-import { billingErrorResponse, startCheckout } from "../../lib/subscriptions";
+import { BillingError, billingErrorResponse, startCheckout } from "../../lib/subscriptions";
 
 export const POST: APIRoute = async ({ request, locals }) => {
   if (!sameOriginPost(request))
@@ -11,7 +12,20 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const result = await startCheckout(locals.user.id, new URL(request.url).origin);
     return Response.json(result, { headers: privateHeaders });
   } catch (error) {
-    console.error("Could not start Stripe Checkout");
+    if (error instanceof Stripe.errors.StripeError) {
+      console.error("Could not start Stripe Checkout", {
+        type: error.type,
+        code: error.code,
+        status: error.statusCode,
+        requestId: error.requestId,
+        param: error.param,
+      });
+    } else {
+      console.error("Could not start Stripe Checkout", {
+        type: error instanceof Error ? error.name : "UnknownError",
+        code: error instanceof BillingError ? error.code : undefined,
+      });
+    }
     return billingErrorResponse(error);
   }
 };

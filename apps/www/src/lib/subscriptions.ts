@@ -241,7 +241,46 @@ export async function syncSubscriptionEvent(subscriptionId: string) {
   });
 }
 
+async function findOrCreateCustomer(account: Subscriber) {
+  const userId = account.id;
+  let customer: string | undefined;
+  const profiles = stripe.customers.list(
+    { email: account.email, limit: 100 },
+    requestOptions,
+  );
+  for await (const profile of profiles) {
+    if (profile.metadata.userId !== userId) continue;
+    if (customer && customer !== profile.id) throw mismatch();
+    customer = profile.id;
+  }
+  if (customer) return customer;
+
+  const profile = await stripe.customers.create(
+    { email: account.email, metadata: { userId } },
+    {
+      ...requestOptions,
+      idempotencyKey: hashSecret(
+        JSON.stringify(["customer", userId, account.stripeCustomerId]),
+      ),
+    },
+  );
+  return profile.id;
+}
+
 export async function startCheckout(userId: string, origin: string) {
+  const result = await checkoutAttempt(userId, origin);
+  if (result) return result;
+
+  const retry = await checkoutAttempt(userId, origin, false);
+  if (!retry) throw mismatch();
+  return retry;
+}
+
+async function checkoutAttempt(
+  userId: string,
+  origin: string,
+  allowLink = true,
+) {
   return db.transaction(async (tx) => {
     const account = await lockedSubscriber(tx, userId);
     const price = priceId();
@@ -265,22 +304,15 @@ export async function startCheckout(userId: string, origin: string) {
     if (hasOpenSubscription(subscriber.subscriptionStatus)) {
       return { portal: true } as const;
     }
-    let customer = subscriber.stripeCustomerId;
+    const customer = subscriber.stripeCustomerId;
     if (!customer) {
-      const profile = await stripe.customers.create(
-        { email: account.email, metadata: { userId } },
-        {
-          ...requestOptions,
-          idempotencyKey: hashSecret(
-            JSON.stringify(["customer", userId, account.stripeCustomerId]),
-          ),
-        },
-      );
-      customer = profile.id;
+      if (!allowLink) return null;
+      const id = await findOrCreateCustomer(account);
       await tx
         .update(user)
-        .set({ stripeCustomerId: customer })
+        .set({ stripeCustomerId: id })
         .where(eq(user.id, userId));
+      return null;
     }
     if (
       previous?.status === "open" &&

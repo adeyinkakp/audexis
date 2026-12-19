@@ -1,0 +1,11 @@
+---
+import ErrorPage from "../components/ErrorPage.astro";
+
+Astro.response.status = 404;
+---
+
+<ErrorPage
+    code={404}
+    title="Page not found"
+    description="The page you’re looking for does not exist"
+/>
