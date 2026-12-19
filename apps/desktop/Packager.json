@@ -2,7 +2,7 @@
   "name": "audexis",
   "productName": "audexis",
   "identifier": "com.kp.audexis",
-  "version": "0.20.1",
+  "version": "0.20.3",
   "outDir": "../../target/packages",
   "binariesDir": "../../target/release",
   "formats": ["all"],

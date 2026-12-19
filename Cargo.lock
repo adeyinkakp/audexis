@@ -549,7 +549,7 @@ dependencies = [
 
 [[package]]
 name = "audexis"
-version = "0.20.2"
+version = "0.20.3"
 dependencies = [
  "audexis_audio",
  "audexis_core",
@@ -591,7 +591,7 @@ dependencies = [
 
 [[package]]
 name = "audexis_audio"
-version = "0.20.2"
+version = "0.20.3"
 dependencies = [
  "audexis_protocol",
  "audioadapter-buffers",
@@ -616,7 +616,7 @@ dependencies = [
 
 [[package]]
 name = "audexis_core"
-version = "0.20.2"
+version = "0.20.3"
 dependencies = [
  "audexis_protocol",
  "base64 0.22.1",
@@ -643,7 +643,7 @@ dependencies = [
 
 [[package]]
 name = "audexis_mobile"
-version = "0.20.2"
+version = "0.20.3"
 dependencies = [
  "audexis_audio",
  "audexis_core",
@@ -662,14 +662,14 @@ dependencies = [
 
 [[package]]
 name = "audexis_protocol"
-version = "0.20.2"
+version = "0.20.3"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "audexis_server"
-version = "0.20.2"
+version = "0.20.3"
 dependencies = [
  "audexis_core",
  "axum",

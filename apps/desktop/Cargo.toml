@@ -8,7 +8,7 @@ description = "Desktop music player and library manager"
 homepage = "https://audexis.app"
 
 [package.metadata.deb]
-maintainer = "Audexis <support@audexis.app>"
+maintainer = "Kp Adeyinka"
 copyright = "2025, Kp"
 license-file = ["../../LICENSE", "4"]
 section = "sound"
