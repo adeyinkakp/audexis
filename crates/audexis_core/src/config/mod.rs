@@ -75,7 +75,7 @@ impl Default for UserConfig {
                 "genre".into(),
                 "albumArtist".into(),
             ],
-            theme: ThemePreference::Light,
+            theme: ThemePreference::System,
             density: Density::Default,
             reduce_motion: false,
             needs_onboarding: true,

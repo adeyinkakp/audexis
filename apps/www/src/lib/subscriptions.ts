@@ -327,6 +327,7 @@ async function checkoutAttempt(
         mode: "subscription",
         customer,
         client_reference_id: userId,
+        automatic_tax: { enabled: true },
         metadata: { priceId: price },
         subscription_data: { metadata: { userId } },
         line_items: [{ price, quantity: 1 }],

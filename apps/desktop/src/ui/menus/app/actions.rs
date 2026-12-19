@@ -62,20 +62,7 @@ pub(crate) async fn dispatch(
                 .await;
         }
         AppAction::Import => {
-            if let Some(folder) = rfd::AsyncFileDialog::new().pick_folder().await {
-                let watcher = services
-                    .watcher
-                    .clone()
-                    .ok_or("Library watcher unavailable")?;
-                let path = folder.path().to_owned();
-                runtime
-                    .spawn(
-                        async move { watcher.add_folder(&path).await.map_err(|e| e.to_string()) },
-                    )
-                    .await
-                    .map_err(|e| e.to_string())??;
-                services.library_files.publish_changed(vec![]);
-            }
+            crate::ui::import_music_folder(&services, &runtime).await?;
         }
         AppAction::Rescan => services
             .watcher

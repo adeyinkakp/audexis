@@ -40,6 +40,23 @@ pub fn launch(services: Arc<AppServices>, runtime: Handle) {
     );
 }
 
+async fn import_music_folder(services: &AppServices, runtime: &Handle) -> Result<bool, String> {
+    let Some(folder) = rfd::AsyncFileDialog::new().pick_folder().await else {
+        return Ok(false);
+    };
+    let watcher = services
+        .watcher
+        .clone()
+        .ok_or("Library watcher unavailable")?;
+    let path = folder.path().to_owned();
+    runtime
+        .spawn(async move { watcher.add_folder(&path).await.map_err(|e| e.to_string()) })
+        .await
+        .map_err(|e| e.to_string())??;
+    services.library_files.publish_changed(vec![]);
+    Ok(true)
+}
+
 pub fn launch_settings(services: Arc<AppServices>, runtime: Handle) {
     let manager = window_manager::window_manager();
     if let Some(window_id) = manager.open_settings() {

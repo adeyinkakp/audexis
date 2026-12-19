@@ -37,6 +37,45 @@ pub fn with_icon(config: WindowConfig) -> WindowConfig {
     )))
 }
 
+pub fn window_controls(foreground: Color, close: impl Fn() + Clone + 'static) -> [Button; 3] {
+    [
+        ("Minimize", freya::icons::lucide::minus(), 0),
+        ("Maximize or restore", freya::icons::lucide::square(), 1),
+        ("Close", freya::icons::lucide::x(), 2),
+    ]
+    .map(|(title, icon, action)| {
+        let close = close.clone();
+        Button::new()
+            .flat()
+            .child(
+                rect()
+                    .width(Size::px(28.))
+                    .height(Size::px(24.))
+                    .center()
+                    .a11y_alt(title)
+                    .child(
+                        SvgViewer::new((title, icon))
+                            .width(Size::px(16.))
+                            .height(Size::px(16.))
+                            .color(foreground),
+                    ),
+            )
+            .on_press(move |_| {
+                if action == 2 {
+                    close();
+                    return;
+                }
+                Platform::get().with_window(Platform::window_id(), move |w| {
+                    if action == 0 {
+                        w.set_minimized(true);
+                    } else {
+                        w.set_maximized(!w.is_maximized());
+                    }
+                });
+            })
+    })
+}
+
 #[derive(PartialEq)]
 pub struct TitleBar {
     pub child: Element,

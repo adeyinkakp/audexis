@@ -239,38 +239,10 @@ impl Component for AppMenuBar {
                 .window_drag(),
         );
         if crate::ui::windows::title_bar::windows_title_bar() {
-            for (title, icon, action) in [
-                ("Minimize", freya::icons::lucide::minus(), 0),
-                ("Maximize or restore", freya::icons::lucide::square(), 1),
-                ("Close", freya::icons::lucide::x(), 2),
-            ] {
-                bar = bar.child(
-                    Button::new()
-                        .flat()
-                        .child(
-                            rect()
-                                .width(Size::px(28.))
-                                .height(Size::px(24.))
-                                .center()
-                                .a11y_alt(title)
-                                .child(
-                                    SvgViewer::new((title, icon))
-                                        .width(Size::px(16.))
-                                        .height(Size::px(16.))
-                                        .color(colors.foreground),
-                                ),
-                        )
-                        .on_press(move |_| {
-                            let platform = Platform::get();
-                            let close = platform.clone();
-                            platform.with_window(Platform::window_id(), move |w| match action {
-                                0 => w.set_minimized(true),
-                                1 => w.set_maximized(!w.is_maximized()),
-                                _ => close.close_window(w.id()),
-                            });
-                        }),
-                );
-            }
+            bar = bar.children(crate::ui::windows::title_bar::window_controls(
+                colors.foreground,
+                || Platform::get().close_window(Platform::window_id()),
+            ));
         }
 
         bar.into_element()
