@@ -7,6 +7,7 @@ import { stripe } from "./stripe";
 import { hashSecret, privateHeaders } from "./desktop-auth-protocol";
 
 const requestOptions = { timeout: 5_000, maxNetworkRetries: 1 };
+const checkoutVersion = "billing-address-v1";
 type Subscriber = typeof user.$inferSelect;
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -319,7 +320,10 @@ async function checkoutAttempt(
       previous.url &&
       objectId(previous.customer) === customer
     ) {
-      if (previous.metadata?.priceId === price) return { url: previous.url };
+      if (
+        previous.metadata?.priceId === price &&
+        previous.metadata.checkoutVersion === checkoutVersion
+      ) return { url: previous.url };
       await stripe.checkout.sessions.expire(previous.id, {}, requestOptions);
     }
     const session = await stripe.checkout.sessions.create(
@@ -328,7 +332,8 @@ async function checkoutAttempt(
         customer,
         client_reference_id: userId,
         automatic_tax: { enabled: true },
-        metadata: { priceId: price },
+        customer_update: { address: "auto" },
+        metadata: { priceId: price, checkoutVersion },
         subscription_data: { metadata: { userId } },
         line_items: [{ price, quantity: 1 }],
         success_url: `${origin}/dashboard?session_id={CHECKOUT_SESSION_ID}`,
@@ -337,7 +342,7 @@ async function checkoutAttempt(
       {
         ...requestOptions,
         idempotencyKey: hashSecret(
-          JSON.stringify(["checkout", userId, customer, price, previous?.id]),
+          JSON.stringify(["checkout", checkoutVersion, userId, customer, price, previous?.id]),
         ),
       },
     );
