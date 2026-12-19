@@ -409,8 +409,8 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = audexis;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				AUDEXIS_API_ORIGIN = "http://localhost:3000";
-				AUDEXIS_AUTH_ORIGIN = "http://localhost:4321";
+				AUDEXIS_API_ORIGIN = "https://api.audexis.app";
+				AUDEXIS_AUTH_ORIGIN = "https://www.audexis.app";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = B5G86VLR75;

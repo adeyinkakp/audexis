@@ -34,6 +34,10 @@ enum SessionStore {
         if let session = try? JSONDecoder().decode(SavedSession.self, from: Data(value.utf8)),
             !session.credential.isEmpty
         {
+            guard
+                session.connection.kind != .cloud
+                    || session.connection.url == CloudAuthConfiguration.origin
+            else { return nil }
             return session
         }
         if value.hasPrefix("audexis_cloud_") {

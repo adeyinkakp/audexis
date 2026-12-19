@@ -13,7 +13,11 @@ pub async fn initialize() -> Result<Arc<AppServices>, Box<dyn std::error::Error>
 
     crate::logging::init(dirs.data_local_dir().join("logs"));
     tracing::info!("Audexis {} started", env!("CARGO_PKG_VERSION"));
-    let database_path = dirs.data_local_dir().join("audexis_main.db");
+    let database_path = dirs.data_local_dir().join(if cfg!(debug_assertions) {
+        "audexis_test.db"
+    } else {
+        "audexis_ma1n.db"
+    });
     let user_config_path = dirs.data_local_dir().join("user_config.json");
     let mut user_config = UserConfig::load_config(&user_config_path);
     if user_config.equalizer.validate().is_err() {

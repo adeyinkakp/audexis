@@ -27,7 +27,7 @@ and listening activity. Settings include choices such as watched folders and
 display preferences.
 
 The desktop uses `user_config.json` for its settings store and
-`audexis_main.db` for the library database.
+`audexis_ma1n.db` for the library database.
 
 ## Features that use the internet
 

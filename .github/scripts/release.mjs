@@ -96,7 +96,7 @@ if (process.argv[2] === "configure") {
   }
   const manifest = {
     version,
-    notes: `See https://www.audexis.app/releases/${tag}`,
+    notes: `See https://github.com/${process.env.GITHUB_REPOSITORY}/releases/tag/${tag}`,
     pub_date: new Date().toISOString(),
     platforms,
   };

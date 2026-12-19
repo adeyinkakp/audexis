@@ -14,6 +14,14 @@ pub fn restore_server(config: &UserConfig) -> Result<Option<CloudDetails>, Strin
         .as_ref()
         .filter(|connection| connection.credential_id.is_some())
         .map(|connection| {
+            if connection.kind == ServerKind::Cloud
+                && normalize_server_url(&connection.url)?
+                    != normalize_server_url(crate::cloud_auth::CLOUD_API_URL)?
+            {
+                return Err(
+                    "Saved cloud session is for another environment. Sign in again.".into(),
+                );
+            }
             let api_key = credential_entry(connection)?
                 .get_password()
                 .map_err(|e| format!("Could not read server API key from keyring: {e}"))?;

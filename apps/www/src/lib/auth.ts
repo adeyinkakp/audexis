@@ -11,9 +11,9 @@ const developmentOrigins: string[] = import.meta.env.DEV
       .filter(Boolean)
       .map((value: string) => new URL(value).origin)
   : [];
-const configuredOrigin =
-  getSecret("BETTER_AUTH_URL")?.trim() ||
-  (import.meta.env.DEV ? "http://localhost:4321" : "https://www.audexis.app");
+const configuredOrigin = import.meta.env.DEV
+  ? getSecret("BETTER_AUTH_URL")?.trim() || "http://localhost:4321"
+  : "https://www.audexis.app";
 const allowedOrigins = [
   ...new Set([
     ...(configuredOrigin ? [new URL(configuredOrigin).origin] : []),

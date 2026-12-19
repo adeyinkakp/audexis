@@ -9,8 +9,12 @@ import Foundation
 
 enum CloudAPIConfiguration {
     static var origin: String {
-        Bundle.main.object(forInfoDictionaryKey: "AudexisAPIOrigin") as? String
-            ?? "http://localhost:3000"
+        #if DEBUG
+            Bundle.main.object(forInfoDictionaryKey: "AudexisAPIOrigin") as? String
+                ?? "http://localhost:3000"
+        #else
+            "https://api.audexis.app"
+        #endif
     }
 }
 

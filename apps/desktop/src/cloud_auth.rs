@@ -11,15 +11,19 @@ use tokio::{
     net::{TcpListener, TcpStream},
 };
 
+#[cfg(not(debug_assertions))]
+pub const CLOUD_API_URL: &str = "https://api.audexis.app";
+#[cfg(debug_assertions)]
 pub const CLOUD_API_URL: &str = match option_env!("AUDEXIS_CLOUD_API_URL") {
     Some(value) => value,
-    None if cfg!(debug_assertions) => "http://localhost:3000",
-    None => "https://api.audexis.app",
+    None => "http://localhost:3000",
 };
+#[cfg(not(debug_assertions))]
+const AUTH_ORIGIN: &str = "https://www.audexis.app";
+#[cfg(debug_assertions)]
 const AUTH_ORIGIN: &str = match option_env!("AUDEXIS_AUTH_ORIGIN") {
     Some(value) => value,
-    None if cfg!(debug_assertions) => "http://localhost:4321",
-    None => "https://www.audexis.app",
+    None => "http://localhost:4321",
 };
 
 fn auth_url(path: &str) -> Result<reqwest::Url, String> {
