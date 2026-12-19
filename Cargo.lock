@@ -549,7 +549,7 @@ dependencies = [
 
 [[package]]
 name = "audexis"
-version = "0.20.0"
+version = "0.20.1"
 dependencies = [
  "audexis_audio",
  "audexis_core",
@@ -585,12 +585,13 @@ dependencies = [
  "tracing-subscriber",
  "uuid",
  "winresource",
+ "xz2",
  "yt-dlp",
 ]
 
 [[package]]
 name = "audexis_audio"
-version = "0.20.0"
+version = "0.20.1"
 dependencies = [
  "audexis_protocol",
  "audioadapter-buffers",
@@ -615,7 +616,7 @@ dependencies = [
 
 [[package]]
 name = "audexis_core"
-version = "0.20.0"
+version = "0.20.1"
 dependencies = [
  "audexis_protocol",
  "base64 0.22.1",
@@ -642,7 +643,7 @@ dependencies = [
 
 [[package]]
 name = "audexis_mobile"
-version = "0.20.0"
+version = "0.20.1"
 dependencies = [
  "audexis_audio",
  "audexis_core",
@@ -661,14 +662,14 @@ dependencies = [
 
 [[package]]
 name = "audexis_protocol"
-version = "0.20.0"
+version = "0.20.1"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "audexis_server"
-version = "0.20.0"
+version = "0.20.1"
 dependencies = [
  "audexis_core",
  "axum",

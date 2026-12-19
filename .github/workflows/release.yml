@@ -200,6 +200,9 @@ jobs:
           description: Audexis
           exclude-azure-cli-credential: true
           cache-dependencies: false
+      - name: Check macOS runtime libraries
+        if: runner.os == 'macOS'
+        run: bash .github/scripts/check-macos-libraries.sh target/packages/audexis.app/Contents/MacOS/audexis
       - name: Verify Apple signing and notarization
         if: runner.os == 'macOS'
         run: |

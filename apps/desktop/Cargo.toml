@@ -14,9 +14,21 @@ license-file = ["../../LICENSE", "4"]
 section = "sound"
 depends = "$auto, libasound2t64 | libasound2, libdbus-1-3, libfontconfig1, libxkbcommon0, libx11-6, libxcb1, libxi6, libxcursor1, libxrandr2, libgl1, libegl1, libwayland-client0, libwayland-cursor0, libwayland-egl1, xdg-utils"
 assets = [
-    ["target/release/audexis", "usr/bin/audexis", "755"],
-    ["linux/audexis.desktop", "usr/share/applications/audexis.desktop", "644"],
-    ["../../icons/audexis-iOS-Default-256@1x.png", "usr/share/icons/hicolor/256x256/apps/audexis.png", "644"],
+    [
+        "target/release/audexis",
+        "usr/bin/audexis",
+        "755",
+    ],
+    [
+        "linux/audexis.desktop",
+        "usr/share/applications/audexis.desktop",
+        "644",
+    ],
+    [
+        "../../icons/audexis-iOS-Default-256@1x.png",
+        "usr/share/icons/hicolor/256x256/apps/audexis.png",
+        "644",
+    ],
 ]
 
 [package.metadata.generate-rpm]
@@ -96,6 +108,7 @@ muda = { version = "0.19.3", default-features = false }
 raw-window-handle = "0.6"
 
 [target.'cfg(target_os = "macos")'.dependencies]
+xz2 = { version = "0.1.7", features = ["static"] }
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = [
     "std",

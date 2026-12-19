@@ -151,6 +151,9 @@ jobs:
         if: runner.os != 'Linux'
         run: cargo packager --config apps/desktop/Packager.json --formats "${{ matrix.format }}"
 
+      - name: Check macOS runtime libraries
+        if: runner.os == 'macOS'
+        run: bash .github/scripts/check-macos-libraries.sh target/packages/audexis.app/Contents/MacOS/audexis
       - name: Archive macOS app
         if: runner.os == 'macOS'
         run: tar -czf target/packages/audexis-macos.tar.gz -C target/packages audexis.app
